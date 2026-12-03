@@ -144,13 +144,13 @@ There's no pressure sensor, so *Estimated pressure* is worked out from the scale
 power and the pump's datasheet curve. With pulse-skip modulation each cycle that gets through is a
 full pump stroke, so at 50 % power the pump delivers about half its full-power flow at the current
 pressure. Dividing the flow by the power gives that full-power flow, and the curve turns it into
-bar. For the Bambino's Ulka EP5FM, from the manufacturer's (Ulka / CEME) datasheet:
+bar. For the Bambino's Ulka EP5FM, from the manufacturer's (Ulka / CEME) datasheet, E5 "min" curve:
 
-| Pressure (bar) | 0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 |
+| Pressure (bar) | 0 | 2 | 4 | 6 | 8 | 10 | 12 | 13.3 |
 |---|---|---|---|---|---|---|---|---|
-| Flow at full power (ml/min) | 675 | 480 | 380 | 300 | 200 | 120 | 50 | 0 |
+| Flow at full power (ml/min) | 510 | 435 | 365 | 295 | 225 | 150 | 50 | 0 |
 
-So 1.9 g/s (114 ml/min) at 100 % reads about 12 bar, and the same flow at 50 % reads about 9 bar.
+So 1.9 g/s (114 ml/min) at 100 % reads about 10.7 bar, and the same flow at 50 % reads about 8 bar.
 The curve is in the machine file as `pump_model` and `pump_curve`, so another pump only needs its
 own datasheet values; with `pump_curve` empty there's no estimate.
 

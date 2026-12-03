@@ -37,8 +37,8 @@ substitutions:
   default_min_pump_power: "10"     # % raw: lowest power with steady flow through a puck
                                    # (no flow-meter error even at 0 % + probe strokes)
   # Pump curve for Estimated pressure: "bar:ml/min" pairs at full power, rising pressure,
-  # from the pump's datasheet (Ulka / CEME, "Family pump EFM"). The US Bambino uses an
+  # from the pump's datasheet (Ulka / CEME, E models, E5 "min" curve). The US Bambino uses an
   # Ulka EP5FM (120 V / 60 Hz).
   # A different pump? Put its datasheet curve here, or "" to turn the estimate off.
   pump_model: "Ulka EP5FM"
-  pump_curve: "0:675,4:480,6:380,8:300,10:200,12:120,14:50,16:0"
+  pump_curve: "0:510,2:435,4:365,6:295,8:225,10:150,12:50,13.3:0"

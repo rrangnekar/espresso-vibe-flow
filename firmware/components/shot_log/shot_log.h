@@ -77,7 +77,8 @@ class ShotLog : public AsyncWebHandler, public Component {
       this->bpref_[b] = global_preferences->make_preference<ShotLogBlock>(
           fnv1_hash(std::string("shot_log_b") + std::to_string(b)), true);
     if (this->hpref_.load(&this->hdr_) && this->hdr_.count <= SHOT_LOG_SIZE && this->hdr_.head < SHOT_LOG_SIZE) {
-      for (uint8_t b = 0; b < BLOCKS; b++)
+      memset(this->r_, 0, sizeof(this->r_));
+      for (uint8_t b = 0; this->hdr_.count > 0 && b < BLOCKS; b++)
         if (!this->bpref_[b].load(reinterpret_cast<ShotLogBlock *>(&this->r_[b * BLOCK])))
           memset(&this->r_[b * BLOCK], 0, sizeof(ShotLogBlock));
     } else {
@@ -93,6 +94,8 @@ class ShotLog : public AsyncWebHandler, public Component {
 
   // Flash is only touched from the main loop: a web request for a trace waits for this.
   void loop() override {
+    if (this->clear_req_.exchange(false))
+      this->clear();
     const uint32_t want = this->want_n_.load();
     if (want == 0 || this->ready_.load())
       return;
@@ -207,10 +210,12 @@ class ShotLog : public AsyncWebHandler, public Component {
   }
   uint32_t total() const { return this->hdr_.total; }
 
+  /// Only the header is written (count 0): the blocks' old records are never read again and are
+  /// overwritten by new shots. Writing all blocks at once ran the heap out (each save queues a copy).
   void clear() {
     memset(&this->hdr_, 0, sizeof(this->hdr_));
     memset(this->r_, 0, sizeof(this->r_));
-    this->save_all_();
+    this->hpref_.save(&this->hdr_);
     ESP_LOGI(SL_TAG, "Shot history cleared");
   }
 
@@ -226,7 +231,7 @@ class ShotLog : public AsyncWebHandler, public Component {
 
   void handleRequest(AsyncWebServerRequest *request) override {
     if (request->method() == HTTP_POST) {
-      this->clear();
+      this->clear_req_ = true;  // done in loop(): flash is only touched from the main loop
       request->send(200, "application/json", "{\"ok\":true}");
       return;
     }
@@ -249,11 +254,6 @@ class ShotLog : public AsyncWebHandler, public Component {
 
  protected:
   void save_block_(uint8_t b) { this->bpref_[b].save(reinterpret_cast<ShotLogBlock *>(&this->r_[b * BLOCK])); }
-  void save_all_() {
-    for (uint8_t b = 0; b < BLOCKS; b++)
-      this->save_block_(b);
-    this->hpref_.save(&this->hdr_);
-  }
 
   // "name:grams" for the stage that just ended, if the scale gave both weights.
   void close_stage_(float w) {
@@ -413,6 +413,7 @@ class ShotLog : public AsyncWebHandler, public Component {
   ShotTrace served_{};  // the one a web request asked for
   uint32_t tr_start_{0};
   bool tracing_{false};
+  std::atomic<bool> clear_req_{false};
   std::atomic<uint32_t> want_n_{0};
   std::atomic<bool> ready_{false};
   std::string stages_;  // finished stages of the shot being recorded

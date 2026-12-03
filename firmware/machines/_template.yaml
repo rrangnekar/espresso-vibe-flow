@@ -43,7 +43,7 @@ substitutions:
   default_min_pump_power: "10"     # % raw: calibrate (Manual mode with minimum 0, with a puck)
   # Pump curve for Estimated pressure, from the pump's datasheet: "bar:ml/min" pairs at full
   # power, in rising pressure. Leave both "" if you don't know the pump (no estimate then).
-  # Examples: Ulka EP5FM "0:675,4:480,6:380,8:300,10:200,12:120,14:50,16:0"
+  # Examples: Ulka EP5FM "0:510,2:435,4:365,6:295,8:225,10:150,12:50,13.3:0"
   #           Ulka EP4FM "0:450,4:350,6:280,8:250,10:200,12:170,14:150,16:100,19:0"
   pump_model: ""
   pump_curve: ""

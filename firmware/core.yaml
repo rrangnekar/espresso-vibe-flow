@@ -67,6 +67,11 @@ esphome:
       - logger.log:
           format: "EspressoVibeFlow %s on %s"
           args: ['"${project_version}"', '"${machine_name}"']
+      - lambda: |-
+          static const char *const why[] = {"unknown", "power on", "external pin", "software restart",
+              "crash", "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "brownout", "SDIO"};
+          const int r = (int) esp_reset_reason();
+          ESP_LOGI("boot", "Reset reason: %s", r >= 0 && r < 11 ? why[r] : "other");
       - text_sensor.template.publish:
           id: shot_phase
           state: "Idle"
@@ -91,6 +96,7 @@ logger:
 api:
   encryption:
     key: !secret api_key
+  reboot_timeout: 0s      # works without Home Assistant; never restart for want of a client
 
 ota:
   - platform: esphome
@@ -99,6 +105,7 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  reboot_timeout: 0s      # a restart cuts the pump: the idle-only restart below does this instead
   ap:
     ssid: ${fallback_ap_ssid}
 
@@ -628,6 +635,24 @@ sensor:
 # Control loop
 # ---------------------------------------------------------------------------
 interval:
+  # Free memory (Wi-Fi and Bluetooth both need heap), and a restart if Wi-Fi has been down for
+  # 2 minutes while no shot is running (never during a shot: a restart cuts the pump).
+  - interval: 10s
+    then:
+      - lambda: |-
+          ESP_LOGI("mem", "heap free %u, largest block %u, lowest %u",
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+          static uint32_t down_since = 0;
+          if (wifi::global_wifi_component->is_connected()) {
+            down_since = 0;
+          } else if (down_since == 0) {
+            down_since = millis();
+          } else if (millis() - down_since > 120000 && !id(shot_running).state) {
+            ESP_LOGW("mem", "Wi-Fi down for 2 min while idle: restarting");
+            App.safe_reboot();
+          }
   # Shot graph for the history: power, flow and estimated pressure every 0.5 s during a shot.
   - interval: 500ms
     then:

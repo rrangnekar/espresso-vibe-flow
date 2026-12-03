@@ -27,7 +27,7 @@ namespace {
 
 struct Options {
   std::string recipe;
-  std::string curve = "0:675,4:480,6:380,8:300,10:200,12:120,14:50,16:0";  // Ulka EP5FM
+  std::string curve = "0:510,2:435,4:365,6:295,8:225,10:150,12:50,13.3:0";  // Ulka EP5FM (E5 min)
   std::string out;
   float min_power = 10;     // % raw
   float machine_pi = 8.4f;  // s of the machine's own pre-infusion (0 = handover Off)

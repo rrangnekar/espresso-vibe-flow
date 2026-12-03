@@ -160,17 +160,17 @@ int main() {
 
   // --- Pressure from flow (Ulka EP5FM curve) ---
   {
-    const char *ep5 = "0:675,4:480,6:380,8:300,10:200,12:120,14:50,16:0";
+    const char *ep5 = "0:510,2:435,4:365,6:295,8:225,10:150,12:50,13.3:0";
     using esphome::psm_pump::pressure_from_flow;
     CHECK(near(pressure_from_flow(ep5, 800), 0));     // above the curve
-    CHECK(near(pressure_from_flow(ep5, 675), 0));
-    CHECK(near(pressure_from_flow(ep5, 300), 8));
-    CHECK(near(pressure_from_flow(ep5, 250), 9));     // halfway 8..10
-    CHECK(near(pressure_from_flow(ep5, 114), 12.1714f));
-    CHECK(near(pressure_from_flow(ep5, 0), 16));
-    CHECK(near(pressure_from_flow(ep5, -5), 16));     // below the curve
+    CHECK(near(pressure_from_flow(ep5, 510), 0));
+    CHECK(near(pressure_from_flow(ep5, 225), 8));
+    CHECK(near(pressure_from_flow(ep5, 187.5f), 9));  // halfway 8..10
+    CHECK(near(pressure_from_flow(ep5, 114), 10.72f));
+    CHECK(near(pressure_from_flow(ep5, 0), 13.3f));
+    CHECK(near(pressure_from_flow(ep5, -5), 13.3f));  // below the curve
     CHECK(std::isnan(pressure_from_flow("", 100)));
-    CHECK(std::isnan(pressure_from_flow("0:675,x", 100)));
+    CHECK(std::isnan(pressure_from_flow("0:510,x", 100)));
   }
 
   printf(fails ? "%d FAILED\n" : "all passed\n", fails);

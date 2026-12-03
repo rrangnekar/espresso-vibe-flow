@@ -190,7 +190,7 @@ EspressoVibeFlow's own code is MIT licensed. It builds on these projects and doc
 | [BOOKOO open-source protocol](https://github.com/BooKooCode/OpenSource) (© 2024 BooKoo) | The Bluetooth protocol the scale component implements. No BooKoo code is copied | MIT |
 | [Decent DE1 app](https://github.com/decentespresso/de1app) profile format | Reading Decent JSON profiles for import. No code or profiles are copied | The app is GPLv3 |
 | [GaggiMate](https://github.com/jniebuhr/gaggimate) profile format | Reading GaggiMate JSON profiles for import. No code or profiles are copied | The project is CC BY-NC-SA 4.0 |
-| Ulka / CEME EFM pump datasheet | The EP5FM flow and pressure values in the Bambino machine file | Manufacturer data, quoted as figures |
+| Ulka / CEME E models pump datasheet | The E5 "min" flow and pressure values in the Bambino machine file | Manufacturer data, quoted as figures |
 
 ESPHome's C++ runtime is GPLv3, so a firmware binary built from this project is a combined work
 under GPLv3. That only matters if you distribute a built binary, in which case GPLv3 asks you to
