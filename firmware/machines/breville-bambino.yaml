@@ -1,0 +1,44 @@
+# =============================================================================
+# MACHINE: Breville Bambino (BES450), US 120 V / 60 Hz, Ulka-style vibratory pump.
+# Values measured with Zero-cross logging; see docs/machines/breville-bambino.md.
+# =============================================================================
+substitutions:
+  machine_name: "Breville Bambino"
+  mains_frequency: 60Hz
+
+  # ---- How the dimmer's Z-C output looks on this machine -----------------------
+  # Idle: the Bambino's pump switch leaks, so Z-C fires ~55/s with ~10 ms pulses (not mains).
+  # Real mains: ~480 us at full power, 0.5-4 ms during its pre-infusion ramp.
+  zc_valid_width_min: 250us        # narrower = glitch
+  zc_valid_width_max: 6ms          # wider = idle leakage, not real mains
+  zc_full_width_max: 1200us        # full power: pulses no wider than this, one per mains cycle
+  shot_start_pulses: "4"           # a pump call starts after this many valid pulses in a row ...
+  shot_start_max_gap: 40ms         # ... each this close (a flash write can make 1-2 stray pulses look valid)
+
+  # ---- Its own pre-infusion -----------------------------------------------------
+  # ~8 s at 120 pulses/s with a narrowing ramp, then full power at 60/s. Holding the cup
+  # button gives a steady 120/s, capped at ~6.5 s.
+  typical_pre_infusion: 9.2s       # button press to Auto-detect handover (graphs only)
+  default_handover_mode: "Auto-detect"   # Auto-detect | Fixed time | Off
+  default_handover_time: "1.0"     # Auto-detect: s of steady full power before taking over
+
+  # ---- Steam and hot water (left to the machine) ---------------------------------
+  detect_steam: "true"
+  steam_gap_ms: "200"              # pump stops this long and then RESTARTS before handover =
+                                   # steam (it pumps in ~0.1 s bursts; a shot is continuous)
+  detect_hot_water: "true"
+  hot_water_full_ms: "300"         # steady full power this long ...
+  hot_water_max_pi_pulses: "30"    # ... with fewer pre-infusion-pattern pulses than this first
+                                   # = hot water (a shot always starts with ~8 s of them)
+  shot_restart_lockout_ms: "3000"  # ignore a new shot this soon after one ends (the
+                                   # after-shot transient looks like pre-infusion for ~1.5 s)
+
+  # ---- Pump ---------------------------------------------------------------------
+  default_min_pump_power: "10"     # % raw: lowest power with steady flow through a puck
+                                   # (no flow-meter error even at 0 % + probe strokes)
+  # Pump curve for Estimated pressure: "bar:ml/min" pairs at full power, rising pressure,
+  # from the pump's datasheet (Ulka / CEME, "Family pump EFM"). The US Bambino uses an
+  # Ulka EP5FM (120 V / 60 Hz).
+  # A different pump? Put its datasheet curve here, or "" to turn the estimate off.
+  pump_model: "Ulka EP5FM"
+  pump_curve: "0:675,4:480,6:380,8:300,10:200,12:120,14:50,16:0"

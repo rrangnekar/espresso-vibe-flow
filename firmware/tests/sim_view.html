@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Shows a simulated shot (tests/shot_sim.cpp --out tests/sim-data.js) on the real web page code:
+     the Shot history row and its graph, drawn by web/profiles.js with the device requests stubbed. -->
+<html><head><meta charset="utf-8"><title>EspressoVibeFlow shot simulation</title></head>
+<body style="font-family:system-ui,sans-serif;background:#fff">
+<script src="sim-data.js"></script>
+<script>
+  if (typeof SIM === "undefined") document.write("<p>No simulation yet. Run: shot_sim --out tests/sim-data.js \"&lt;recipe&gt;\"</p>");
+  window.source = new EventTarget();
+  function reply(o) { return Promise.resolve({ ok: true, text: function () { return Promise.resolve(JSON.stringify(o)); } }); }
+  window.fetch = function (u) {
+    if (u.indexOf("profiles.json") >= 0) return reply({ machine: "Simulation", machine_pi: 0, pump: "pump curve", active: -1, profiles: [] });
+    if (u.indexOf("shots.json") >= 0) return reply({ total: 1, count: 1, max: 100, offset: 0, shots: [SIM.shot] });
+    if (u.indexOf("shot_trace.json") >= 0) return reply(SIM.trace);
+    return reply({ value: null });
+  };
+  setTimeout(function () {
+    var row = document.querySelector('#bp-shots tr.row');
+    if (row) row.click();
+  }, 2500);
+</script>
+<script src="../web/profiles.js"></script>
+</body></html>

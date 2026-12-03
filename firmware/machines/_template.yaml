@@ -1,0 +1,49 @@
+# =============================================================================
+# MACHINE TEMPLATE: copy to machines/<brand>-<model>.yaml and fill in.
+# Guide: docs/adding-a-machine.md. Measure with the "Zero-cross logging" switch
+# (log tag zcdiag) with the dimmer in passthrough, before trusting any value here.
+#
+# Requirements: a vibratory (Ulka-style) pump switched by the machine's own board,
+# and the dimmer wired in series with it. The machine keeps all its own controls.
+# =============================================================================
+substitutions:
+  machine_name: "Brand Model"
+  mains_frequency: 60Hz            # 50Hz or 60Hz
+
+  # ---- How the dimmer's Z-C output looks on this machine -----------------------
+  # Valid (real mains) pulses must fall inside [min, max]. Idle leakage through the
+  # machine's pump switch, if any, shows up as wider pulses: keep max below them.
+  zc_valid_width_min: 250us
+  zc_valid_width_max: 6ms
+  # At steady full power: pulses no wider than this, one per mains cycle.
+  zc_full_width_max: 1200us
+  # A pump call starts after this many valid pulses in a row, each at most this far apart.
+  shot_start_pulses: "4"
+  shot_start_max_gap: 40ms         # > one mains cycle (20 ms at 50 Hz, 16.7 ms at 60 Hz)
+
+  # ---- The machine's own pre-infusion ---------------------------------------------
+  # None? Use handover mode "Off" (ESP32 from the first stroke) or "Fixed time".
+  typical_pre_infusion: 0s         # button press to handover; only used to draw the graphs
+  default_handover_mode: "Auto-detect"   # Auto-detect | Fixed time | Off
+  default_handover_time: "1.0"     # Auto-detect: s of steady full power before taking over;
+                                   # Fixed time: s after the button press
+
+  # ---- Steam and hot water ----------------------------------------------------------
+  # Detection runs before the handover and leaves these to the machine. It relies on the
+  # pump pattern: steam = short bursts with gaps; hot water = full power at once, without
+  # the pre-infusion pattern. Turn a detector off if your machine doesn't fit it.
+  detect_steam: "true"
+  steam_gap_ms: "200"
+  detect_hot_water: "true"
+  hot_water_full_ms: "300"
+  hot_water_max_pi_pulses: "30"
+  shot_restart_lockout_ms: "3000"  # ignore a new pump call this soon after a shot ends
+
+  # ---- Pump ---------------------------------------------------------------------------
+  default_min_pump_power: "10"     # % raw: calibrate (Manual mode with minimum 0, with a puck)
+  # Pump curve for Estimated pressure, from the pump's datasheet: "bar:ml/min" pairs at full
+  # power, in rising pressure. Leave both "" if you don't know the pump (no estimate then).
+  # Examples: Ulka EP5FM "0:675,4:480,6:380,8:300,10:200,12:120,14:50,16:0"
+  #           Ulka EP4FM "0:450,4:350,6:280,8:250,10:200,12:170,14:150,16:100,19:0"
+  pump_model: ""
+  pump_curve: ""

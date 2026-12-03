@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1010" width="1080" height="1010" font-family="Helvetica, Arial, sans-serif">
+  <title>EspressoVibeFlow: wiring schematic</title>
+  <rect x="0" y="0" width="1080" height="1010" fill="#ffffff"/>
+
+  <!-- ===== Title + legend ===== -->
+  <text x="40" y="38" font-size="20" font-weight="bold" fill="#222">EspressoVibeFlow: wiring</text>
+  <text x="40" y="58" font-size="12" fill="#666">Vibratory-pump machines · 120 V / 60 Hz or 230 V / 50 Hz · PSM</text>
+
+  <g font-size="11" fill="#333" stroke-width="3">
+    <line x1="560" y1="30" x2="584" y2="30" stroke="#c0392b"/><text x="590" y="34">Switched live (machine)</text>
+    <line x1="740" y1="30" x2="764" y2="30" stroke="#e67e22"/><text x="770" y="34">Live to pump (PSM)</text>
+    <line x1="900" y1="30" x2="924" y2="30" stroke="#2471a3"/><text x="930" y="34">Pump neutral side</text>
+    <line x1="560" y1="52" x2="584" y2="52" stroke="#d4a017"/><text x="590" y="56">3.3 V</text>
+    <line x1="640" y1="52" x2="664" y2="52" stroke="#333333"/><text x="670" y="56">GND</text>
+    <line x1="720" y1="52" x2="744" y2="52" stroke="#27ae60"/><text x="750" y="56">Z-C</text>
+    <line x1="800" y1="52" x2="824" y2="52" stroke="#8e44ad"/><text x="830" y="56">DIM</text>
+    <circle cx="890" cy="52" r="4.5" fill="#222" stroke="none"/><text x="900" y="56">= wire into a WAGO</text>
+  </g>
+
+  <!-- ===== Mains wires (drawn first, under the boxes) ===== -->
+  <g fill="none" stroke-width="3" stroke-linejoin="round">
+    <!-- machine wire A -> dimmer L-IN, directly -->
+    <polyline points="200,180 200,300 420,300 420,270" stroke="#c0392b"/>
+    <!-- machine wire B -> neutral WAGO -->
+    <polyline points="100,180 100,330 400,330 400,380" stroke="#2471a3"/>
+    <!-- dimmer N -> neutral WAGO -->
+    <polyline points="500,270 500,380" stroke="#2471a3"/>
+    <!-- pump wire B -> neutral WAGO (around the bottom) -->
+    <polyline points="810,530 810,585 440,585 440,400" stroke="#2471a3"/>
+    <!-- dimmer L-OUT -> pump-live WAGO -->
+    <polyline points="580,270 580,380" stroke="#e67e22"/>
+    <!-- pump-live WAGO -> pump wire A -->
+    <polyline points="660,390 810,390 810,420" stroke="#e67e22"/>
+  </g>
+  <!-- snubber leads (thin: only a few mA) -->
+  <g fill="none" stroke-width="2">
+    <polyline points="490,452 490,400" stroke="#2471a3"/>
+    <polyline points="590,452 590,400" stroke="#e67e22"/>
+  </g>
+
+  <!-- wire labels -->
+  <g font-size="11" fill="#555">
+    <text x="208" y="250">machine wire A</text>
+    <text x="108" y="350">machine wire B</text>
+    <text x="226" y="294" font-style="italic" fill="#c0392b">zero-cross is sensed on the L-IN side</text>
+    <text x="680" y="384">pump wire A</text>
+    <text x="600" y="579">pump wire B</text>
+  </g>
+
+  <!-- ===== Bambino control board ===== -->
+  <rect x="40" y="70" width="220" height="110" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+  <text x="150" y="106" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Espresso machine</text>
+  <text x="150" y="124" font-size="12" text-anchor="middle" fill="#444">its switched pump output</text>
+  <text x="150" y="140" font-size="11" text-anchor="middle" fill="#777">(the wires that went to the pump)</text>
+  <text x="100" y="172" font-size="12" font-weight="bold" text-anchor="middle" fill="#2471a3">B</text>
+  <text x="200" y="172" font-size="12" font-weight="bold" text-anchor="middle" fill="#c0392b">A</text>
+
+  <!-- ===== RobotDyn dimmer ===== -->
+  <rect x="380" y="70" width="240" height="190" rx="8" fill="#eaf2fb" stroke="#2c3e50" stroke-width="1.5"/>
+  <text x="394" y="96" font-size="14" font-weight="bold" fill="#222">RobotDyn AC dimmer</text>
+  <text x="394" y="114" font-size="11" fill="#555">8 A · BTA16-600B TRIAC</text>
+  <text x="394" y="130" font-size="11" fill="#555">mains side ↓   logic side →</text>
+  <text x="394" y="146" font-size="10" fill="#777">one wire per screw terminal</text>
+  <text x="394" y="160" font-size="10" fill="#777">terminal order: go by the silkscreen</text>
+  <g fill="#bdc3c7" stroke="#555" stroke-width="1">
+    <rect x="405" y="260" width="30" height="10"/>
+    <rect x="485" y="260" width="30" height="10"/>
+    <rect x="565" y="260" width="30" height="10"/>
+  </g>
+  <g font-size="12" font-weight="bold" text-anchor="middle" fill="#222">
+    <text x="420" y="252">L-IN</text>
+    <text x="500" y="252">N</text>
+    <text x="580" y="252">L-OUT</text>
+  </g>
+  
+  <!-- logic pins -->
+  <g font-size="12" font-weight="bold" text-anchor="end" fill="#222">
+    <text x="612" y="114">VCC</text>
+    <text x="612" y="154">GND</text>
+    <text x="612" y="194">Z-C</text>
+    <text x="612" y="234">DIM</text>
+  </g>
+
+  <!-- ===== WAGO 221 lever connectors ===== -->
+  <rect x="380" y="380" width="140" height="20" rx="4" fill="#fde3c4" stroke="#dd6b20" stroke-width="1.5"/>
+  <rect x="560" y="380" width="100" height="20" rx="4" fill="#fde3c4" stroke="#dd6b20" stroke-width="1.5"/>
+  <g fill="#222">
+    <circle cx="400" cy="380" r="3.5"/><circle cx="500" cy="380" r="3.5"/><circle cx="440" cy="400" r="3.5"/><circle cx="490" cy="400" r="3.5"/>
+    <circle cx="580" cy="380" r="3.5"/><circle cx="660" cy="390" r="3.5"/><circle cx="590" cy="400" r="3.5"/>
+  </g>
+  <g font-size="10.5" font-weight="bold" text-anchor="middle" fill="#9c4221">
+    <text x="450" y="394">WAGO 221-415</text>
+    <text x="608" y="394">WAGO 221-413</text>
+  </g>
+  <g font-size="10" text-anchor="middle" fill="#9c4221" font-style="italic">
+    <text x="450" y="373">neutral (4 of 5)</text>
+    <text x="625" y="373">pump live (3)</text>
+  </g>
+
+  <!-- ===== Snubber (across the pump: neutral WAGO ↔ pump-live WAGO) ===== -->
+  <rect x="470" y="452" width="140" height="44" rx="6" fill="#fdf2e9" stroke="#555" stroke-width="1.5"/>
+  <g fill="none" stroke="#333" stroke-width="1.8">
+    <polyline points="490,452 490,474 508,474 511,467 517,481 523,467 529,481 535,467 538,474 553,474"/>
+    <line x1="553" y1="464" x2="553" y2="484"/>
+    <line x1="559" y1="464" x2="559" y2="484"/>
+    <polyline points="559,474 590,474 590,452"/>
+  </g>
+  <text x="474" y="491" font-size="9" font-weight="bold" fill="#222">T2</text>
+  <text x="594" y="491" font-size="9" font-weight="bold" fill="#222">T1</text>
+  <text x="540" y="515" font-size="12" font-weight="bold" text-anchor="middle" fill="#222">Snubber</text>
+  <text x="540" y="530" font-size="10.5" text-anchor="middle" fill="#555">100 Ω + 100 nF X2, across the pump</text>
+
+  <!-- ===== Pump ===== -->
+  <rect x="740" y="420" width="150" height="110" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+  <g fill="none" stroke="#333" stroke-width="2">
+    <line x1="810" y1="420" x2="810" y2="442"/>
+    <path d="M810,442 a8,8 0 0 1 0,16 a8,8 0 0 1 0,16 a8,8 0 0 1 0,16 a8,8 0 0 1 0,16"/>
+    <line x1="810" y1="506" x2="810" y2="530"/>
+  </g>
+  <text x="832" y="466" font-size="13" font-weight="bold" fill="#222">Pump</text>
+  <text x="832" y="482" font-size="11" fill="#555">Ulka-style</text>
+  <text x="832" y="496" font-size="11" fill="#555">vibratory</text>
+  <text x="798" y="436" font-size="10" font-weight="bold" text-anchor="end" fill="#e67e22">A</text>
+  <text x="798" y="524" font-size="10" font-weight="bold" text-anchor="end" fill="#2471a3">B</text>
+
+  <!-- ===== Logic wires ===== -->
+  <g stroke-width="3">
+    <line x1="620" y1="110" x2="760" y2="110" stroke="#d4a017"/>
+    <line x1="620" y1="150" x2="760" y2="150" stroke="#333333"/>
+    <line x1="620" y1="190" x2="760" y2="190" stroke="#27ae60"/>
+    <line x1="620" y1="230" x2="760" y2="230" stroke="#8e44ad"/>
+  </g>
+  <g font-size="10" fill="#555" text-anchor="middle">
+    <text x="690" y="104">3.3 V, not 5 V</text>
+    <text x="690" y="184">zero-cross pulses in</text>
+    <text x="690" y="224">gate drive out</text>
+  </g>
+  <text x="690" y="250" font-size="10" fill="#777" text-anchor="middle">Dupont jumpers (F-F)</text>
+
+  <!-- ===== ESP32 ===== -->
+  <rect x="760" y="70" width="200" height="220" rx="8" fill="#eef8ef" stroke="#2c3e50" stroke-width="1.5"/>
+  <text x="940" y="96" font-size="14" font-weight="bold" text-anchor="end" fill="#222">ESP32</text>
+  <text x="940" y="112" font-size="11" text-anchor="end" fill="#555">DevKitC-32D</text>
+  <g font-size="12" font-weight="bold" fill="#222">
+    <text x="768" y="114">3V3</text>
+    <text x="768" y="154">GND</text>
+    <text x="768" y="194">GPIO18</text>
+    <text x="768" y="234">GPIO19</text>
+  </g>
+  <text x="860" y="276" font-size="10" fill="#666" text-anchor="middle">&lt;device_name&gt;.local</text>
+  <line x1="960" y1="180" x2="1000" y2="180" stroke="#333" stroke-width="3"/>
+  <text x="1006" y="176" font-size="11" fill="#333">USB</text>
+  <text x="1006" y="191" font-size="11" fill="#333">5 V</text>
+
+  <!-- ===== Bench-test inset ===== -->
+  <rect x="40" y="600" width="480" height="140" rx="8" fill="#fbfbfb" stroke="#999" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="56" y="624" font-size="13" font-weight="bold" fill="#222">Bench test only (no dimmer, no mains)</text>
+  <text x="56" y="640" font-size="10" fill="#777">remove before connecting the dimmer</text>
+  <g font-size="12" font-weight="bold" fill="#222">
+    <text x="56" y="679">GPIO25</text>
+    <text x="300" y="679">GPIO18</text>
+    <text x="56" y="724">GPIO19</text>
+    <text x="398" y="724">GND</text>
+  </g>
+  <line x1="112" y1="675" x2="292" y2="675" stroke="#27ae60" stroke-width="3"/>
+  <text x="202" y="667" font-size="10" fill="#555" text-anchor="middle">jumper: fake zero-cross (2 × mains Hz)</text>
+  <g fill="none" stroke="#8e44ad" stroke-width="2.5">
+    <polyline points="112,720 170,720 175,712 183,728 191,712 199,728 207,712 212,720 290,720"/>
+    <line x1="340" y1="720" x2="392" y2="720"/>
+  </g>
+  <g stroke="#333" stroke-width="2" fill="#f5b7b1">
+    <polygon points="290,710 290,730 312,720"/>
+    <line x1="314" y1="709" x2="314" y2="731"/>
+    <line x1="314" y1="720" x2="340" y2="720"/>
+  </g>
+  <text x="191" y="706" font-size="10" fill="#555" text-anchor="middle">220–330 Ω</text>
+  <text x="302" y="704" font-size="10" fill="#555" text-anchor="middle">LED (long leg toward resistor)</text>
+
+  <!-- ===== Notes ===== -->
+  <rect x="560" y="600" width="480" height="140" rx="8" fill="#fffbea" stroke="#d4a017" stroke-width="1.5"/>
+  <text x="576" y="624" font-size="13" font-weight="bold" fill="#222">Notes</text>
+  <g font-size="11" fill="#333">
+    <text x="576" y="645">• L-IN and L-OUT are not interchangeable: go by the silkscreen.</text>
+    <text x="576" y="663">• Dimmer N = the pump's other wire (B), not a neutral elsewhere.</text>
+    <text x="576" y="681">• Mains wire 14 or 16 AWG; splices only in the WAGOs.</text>
+    <text x="576" y="699">• At idle, "Line pulses per second" must read 0.</text>
+    <text x="576" y="717">• ESP32 unpowered = pump off (fails safe).</text>
+    <text x="576" y="735">• Unplug the machine before touching anything.</text>
+  </g>
+
+  <!-- ===== Parts ===== -->
+  <rect x="40" y="770" width="1000" height="220" rx="8" fill="#f7f9fc" stroke="#2c3e50" stroke-width="1.5"/>
+  <text x="56" y="796" font-size="13" font-weight="bold" fill="#222">Parts</text>
+  <g font-size="11" fill="#333">
+    <text x="56" y="820"><tspan font-weight="bold">ESP32 dev board</tspan>: ESP32-DevKitC-32D or similar (Bluetooth for the scale, 2 free GPIOs) + a USB 5 V supply</text>
+    <text x="56" y="840"><tspan font-weight="bold">AC dimmer module</tspan>: RobotDyn 1-channel with Z-C/DIM logic pins, 8 A or more (TRIAC + opto zero-cross)</text>
+    <text x="56" y="860"><tspan font-weight="bold">Snubber</tspan> (recommended): 100 Ω + 100 nF X2 RC module, rated for mains, across the pump</text>
+    <text x="56" y="880"><tspan font-weight="bold">2 lever connectors</tspan>: WAGO 221-415 (5-way, neutral) and 221-413 (3-way, pump live), or equivalent</text>
+    <text x="56" y="900"><tspan font-weight="bold">Mains wire</tspan>: 14 or 16 AWG (≈ 2.1 / 1.3 mm²), stranded, heat-resistant (e.g. silicone); ferrules as needed</text>
+    <text x="56" y="920"><tspan font-weight="bold">4 Dupont jumpers</tspan> (female–female) for VCC, GND, Z-C, DIM</text>
+    <text x="56" y="940"><tspan font-weight="bold">A closed, insulated enclosure</tspan> with strain relief for the mains wires, kept away from water and heat</text>
+    <text x="56" y="960"><tspan font-weight="bold">Optional</tspan>: Bookoo Themis Mini scale (the only supported scale: weight/flow triggers, grams in the history)</text>
+    <text x="56" y="980"><tspan font-weight="bold">Bench test only</tspan>: 1 jumper, 1 LED, 1 resistor 220–330 Ω</text>
+  </g>
+</svg>

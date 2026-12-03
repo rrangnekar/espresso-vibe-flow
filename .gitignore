@@ -1,0 +1,20 @@
+# Secrets (copy firmware/secrets.yaml.example)
+firmware/secrets.yaml
+
+# ESPHome build output
+firmware/.esphome/
+firmware/tests/sim-data.js
+
+# Local only
+enclosure/
+
+# Python / tooling
+.venv/
+**/__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+*.log

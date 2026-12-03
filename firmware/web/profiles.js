@@ -1,0 +1,1026 @@
+// EspressoVibeFlow: extra boxes on the ESPHome web page (web_server v3, `js_include`):
+//  - Live shot: pump power, scale flow and estimated pressure against shot time, drawn from the
+//    page's own event stream (no extra requests). Placed at the top, above the "Shot" section.
+//  - Shot history: the last 100 shots (/shots.json, 20 per request; shot_log component). Placed right after the
+//    "Shot" section inside ESPHome's entity table (its shadow DOM). Falls back to the end of the
+//    page if that structure ever changes.
+//  - Under Profile recipe (Configuration): the selected profile's graph and step table
+//    (RAW pump power vs time from the button press; /profiles.json + a few entity states)
+//  - Recipe syntax (end of the page): how recipes are written
+(function () {
+  "use strict";
+  // ---- converter start: Decent / GaggiMate profile -> recipe (also loaded by tests/convert_test.js) ----
+  // Only the shape of the profile is used: pressure and flow targets become pump power, smooth or
+  // linear transitions become ramps, weight and flow exits become triggers. Anything the pump can't
+  // do (temperature, pressure limits, volume, stopping the shot) is left out and listed in notes.
+  var EVFConvert = (function () {
+    // Reference points: a pressure or flow target this high (or higher) = full power. Not measured:
+    // typical espresso values (about 9 bar, about 2 ml/s at full power). The import lets you change them.
+    var FULL_BAR = 9, FULL_FLOW = 2;
+    var WAIT_MAX = 15;   // a step that waited for a pressure (which can't be read) runs at most this long
+    var PI_NAME = /infus|fill|^pi\b/i;
+    function num(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
+    function clamp(x) { return Math.max(1, Math.min(100, Math.round(x))); }
+    function fromBar(p) { return p <= 0 ? 0 : clamp(p / FULL_BAR * 100); }
+    function fromFlow(f) { return f <= 0 ? 0 : clamp(f / FULL_FLOW * 100); }
+    function f1(x) { return String(Math.round(x * 10) / 10); }
+    function cleanName(s) {
+      return String(s || "").replace(/[;\x00-\x1f]/g, " ").split(/\s+/).filter(function (w) {
+        return w && !/^[\d.+<-]/.test(w) && !/^(until|max)$/i.test(w);
+      }).join(" ");
+    }
+
+    function decent(j, notes) {
+      var out = [], prev = null, seen = {};
+      function once(k, msg) { if (!seen[k]) { seen[k] = 1; notes.push(msg); } }
+      j.steps.forEach(function (s, i) {
+        var name = s.name || "Step " + (i + 1), secs = num(s.seconds), target;
+        if (s.pump === "flow") target = fromFlow(num(s.flow));
+        else if (s.pump === "pressure") target = fromBar(num(s.pressure));
+        else { target = prev === null ? 100 : prev; once("pump" + s.pump, "\"" + name + "\": " + s.pump + " steps aren't supported, kept at the previous power"); }
+        if (!(secs > 0)) { once("zero", "Steps with no time are left out"); return; }
+        var st = { name: name, t: secs, a: target, b: target, trig: "", pi: PI_NAME.test(name) };
+        if (s.transition === "smooth" && prev !== null) { st.a = prev; st.fromPrev = true; }
+        var ex = s.exit, w = num(s.weight);
+        if (ex && ex.type === "flow" && num(ex.value) > 0)
+          st.trig = (ex.condition === "under" ? "<" : "") + f1(num(ex.value)) + "g/s";
+        else if (ex && ex.type) {
+          once("exit" + ex.type, "Exits on " + ex.type + " are left out");
+          if (st.t > WAIT_MAX) { st.t = WAIT_MAX; st.waited = true; }
+        }
+        if (w > 0) {
+          if (st.trig) once("two", "Where a step has two exits, only one is kept");
+          else st.trig = "+" + f1(w) + "g";
+        }
+        if (s.limiter && num(s.limiter.value) > 0) once("lim", "Pressure and flow limits are left out");
+        if (num(s.temperature) > 0) once("temp", "Temperatures are left out (the machine controls its own)");
+        out.push(st);
+        prev = target;
+      });
+      if (num(j.target_weight) > 0 || num(j.target_volume) > 0)
+        notes.push("Its stop at " + (num(j.target_weight) > 0 ? f1(num(j.target_weight)) + " g" : f1(num(j.target_volume)) + " ml") +
+          " isn't used: the shot is never stopped automatically, so stop it yourself");
+      return { name: j.title, steps: out };
+    }
+
+    function gaggimate(j, notes) {
+      var out = [], prev = null, seen = {};
+      function once(k, msg) { if (!seen[k]) { seen[k] = 1; notes.push(msg); } }
+      if (j.utility) notes.push("This is a utility profile (flush or backflush), not a shot");
+      j.phases.forEach(function (ph, i) {
+        var name = ph.name || "Phase " + (i + 1), dur = num(ph.duration), target, pump = ph.pump;
+        if (typeof pump === "number" || typeof pump === "string") target = num(pump) <= 0 ? 0 : clamp(num(pump));
+        else if (pump && pump.target === "flow") {
+          target = num(pump.flow) < 0 ? (prev === null ? 100 : prev) : fromFlow(num(pump.flow));
+          if (num(pump.pressure) > 0) once("lim", "Pressure and flow limits are left out");
+        } else if (pump) {
+          target = num(pump.pressure) < 0 ? (prev === null ? 100 : prev) : fromBar(num(pump.pressure));
+          if (num(pump.flow) > 0) once("lim", "Pressure and flow limits are left out");
+        } else target = 100;
+        if (!(dur > 0)) { once("zero", "Phases with no time are left out"); return; }
+        var trig = "";
+        (ph.targets || []).forEach(function (tg) {
+          var v = num(tg.value), op = tg.operator || "gte", t = "";
+          if ((tg.type === "volumetric" || tg.type === "weight") && op === "gte" && v > 0) t = f1(v) + "g";
+          else if (tg.type === "ratio" && op === "gte" && v > 0 && num(j.dose) > 0) t = f1(v * num(j.dose)) + "g";
+          else if (tg.type === "flow" && v > 0) t = (op === "lte" ? "<" : "") + f1(v) + "g/s";
+          else { once("tg" + tg.type, "Stops on " + tg.type + " are left out (the phase runs its time)"); return; }
+          if (!trig) trig = t; else once("two", "Where a phase has several stops, only one is kept");
+        });
+        if (num(ph.temperature) > 0 || num(j.temperature) > 0) once("temp", "Temperatures are left out (the machine controls its own)");
+        var pi = ph.phase === "preinfusion", tr = ph.transition || {}, rd = num(tr.duration);
+        var start = prev === null ? target : prev;
+        if (tr.type && tr.type !== "instant" && rd > 0 && start !== target) {
+          if (rd >= dur) out.push({ name: name, t: dur, a: start, b: target, trig: trig, pi: pi, fromPrev: true });
+          else {
+            out.push({ name: name, t: rd, a: start, b: target, trig: "", pi: pi, fromPrev: true });
+            out.push({ name: name, t: dur - rd, a: target, b: target, trig: trig, pi: pi });
+          }
+        } else out.push({ name: name, t: dur, a: target, b: target, trig: trig, pi: pi });
+        prev = target;
+      });
+      // A weight target on the last phase (often repeated on every phase) is the shot's stop weight.
+      var stopW = out.length && /^[\d.]+g$/.test(out[out.length - 1].trig) ? out[out.length - 1].trig : "";
+      if (stopW) {
+        out.forEach(function (s) { if (s.trig === stopW) s.trig = ""; });
+        notes.push("Its stop at " + stopW.replace("g", " g") + " isn't used: the shot is never stopped automatically, so stop it yourself");
+      }
+      return { name: j.label, steps: out };
+    }
+
+    // Decent's older .tcl profiles: a Tcl list of keys and values; advanced profiles list their steps
+    // under advanced_shot. Turned into the JSON (v2) shape that decent() reads.
+    function tclList(s) {
+      var out = [], i = 0, n = s.length;
+      while (i < n) {
+        while (i < n && /\s/.test(s[i])) i++;
+        if (i >= n) break;
+        var w = "";
+        if (s[i] === "{") {
+          var depth = 1; i++;
+          while (i < n && depth) {
+            if (s[i] === "\\" && i + 1 < n) { w += s[i] + s[i + 1]; i += 2; continue; }
+            if (s[i] === "{") depth++;
+            else if (s[i] === "}" && --depth === 0) { i++; break; }
+            w += s[i++];
+          }
+        } else if (s[i] === '"') {
+          i++;
+          while (i < n && s[i] !== '"') { if (s[i] === "\\") i++; w += s[i++]; }
+          i++;
+        } else {
+          while (i < n && !/\s/.test(s[i])) w += s[i++];
+        }
+        out.push(w);
+      }
+      return out;
+    }
+    function tclDict(s) {
+      var l = tclList(s), d = {};
+      for (var k = 0; k + 1 < l.length; k += 2) d[l[k]] = l[k + 1];
+      return d;
+    }
+    function fromTcl(text, notes) {
+      var t = tclDict(text), type = t.settings_profile_type || "";
+      var j = { title: t.profile_title, steps: [], target_volume: 0,
+                target_weight: /2c/.test(type) ? t.final_desired_shot_weight_advanced : t.final_desired_shot_weight };
+      if (/2c/.test(type)) {
+        j.steps = tclList(t.advanced_shot || "").map(function (raw) {
+          var s = tclDict(raw), st = { name: s.name, pump: s.pump, transition: s.transition, pressure: s.pressure,
+            flow: s.flow, seconds: s.seconds, weight: s.weight, temperature: s.temperature };
+          if (s.exit_if === "1" && s.exit_type) {
+            var p = s.exit_type.split("_");
+            st.exit = { type: p[0], condition: p[1], value: s["exit_" + s.exit_type] };
+          }
+          if (num(s.max_flow_or_pressure) > 0) st.limiter = { value: s.max_flow_or_pressure };
+          return st;
+        });
+      } else if (type === "settings_2a" || type === "settings_2b") {
+        // Simple pressure (2a) or flow (2b) profile: pre-infusion, hold, then a decline.
+        var flow = type === "settings_2b";
+        j.steps = [
+          { name: "preinfusion", pump: "flow", flow: t.preinfusion_flow_rate, seconds: t.preinfusion_time, transition: "fast",
+            exit: { type: "pressure", condition: "over", value: t.preinfusion_stop_pressure } },
+          flow ? { name: "hold", pump: "flow", flow: t.flow_profile_hold, seconds: t.flow_profile_hold_time, transition: "fast" }
+               : { name: "hold", pump: "pressure", pressure: t.espresso_pressure, seconds: t.espresso_hold_time, transition: "fast" },
+          flow ? { name: "decline", pump: "flow", flow: t.flow_profile_decline, seconds: t.flow_profile_decline_time, transition: "smooth" }
+               : { name: "decline", pump: "pressure", pressure: t.pressure_end, seconds: t.espresso_decline_time, transition: "smooth" },
+        ];
+      }
+      if (num(t.espresso_temperature) > 0) j.steps.forEach(function (s) { s.temperature = s.temperature || t.espresso_temperature; });
+      return j;
+    }
+
+    // Names are at most 32 characters: drop [..] and (..) parts first, then cut at a word.
+    function profileName(raw) {
+      var tidy = function (s) { return s.replace(/\s+/g, " ").trim(); };
+      var name = tidy(String(raw || "").replace(/[\x00-\x1f]/g, " "));
+      if (name.length > 32) name = tidy(name.replace(/\[[^\]]*\]|\([^)]*\)/g, " ")) || name;
+      if (name.length > 32) name = name.slice(0, 33).replace(/\s+\S*$/, "") || name.slice(0, 32);
+      return tidy(name.slice(0, 32)) || "Imported";
+    }
+
+    function write(steps, nameLen) {
+      return steps.map(function (s, i) {
+        var name = cleanName(s.name);
+        if (name.length > nameLen) {  // cut at a word if possible
+          var cut = name.slice(0, nameLen + 1), sp = cut.lastIndexOf(" ");
+          name = (sp > nameLen / 2 ? cut.slice(0, sp) : name.slice(0, nameLen)).trim();
+        }
+        var pw = s.a === s.b ? String(s.a) : s.a + "-" + s.b;
+        var last = i === steps.length - 1;
+        var time = last && s.a === s.b ? "" : f1(s.t) + "s ";
+        return (name ? name + " " : "") + time + pw + (s.trig ? " until " + s.trig : "");
+      }).join("; ");
+    }
+
+    /// j: the profile file's text (Decent .json or .tcl, GaggiMate .json) or parsed JSON.
+    /// opts.fullBar, opts.fullFlow (defaults 9 and 2): the targets that count as full power.
+    /// opts.skipPreinfusion (default true) leaves out its pre-infusion steps, since the machine runs
+    /// its own before the handover. Returns {name, recipe, notes} or {error}.
+    return function (j, opts) {
+      opts = opts || {};
+      FULL_BAR = opts.fullBar > 0 ? +opts.fullBar : 9;
+      FULL_FLOW = opts.fullFlow > 0 ? +opts.fullFlow : 2;
+      if (typeof j === "string") {
+        var text = j;
+        try { j = JSON.parse(text); } catch (e) {
+          j = /advanced_shot|settings_profile_type/.test(text) ? fromTcl(text) : null;
+        }
+      }
+      if (opts.skipPreinfusion === undefined) opts.skipPreinfusion = true;
+      var notes = [], r;
+      if (j && j.profile && typeof j.profile === "object" && !j.steps && !j.phases) j = j.profile;  // shared wrapped
+      if (!j || typeof j !== "object") return { error: "Not a profile file" };
+      if (Array.isArray(j.steps)) r = decent(j, notes);
+      else if (Array.isArray(j.phases)) r = gaggimate(j, notes);
+      else return { error: "Not a Decent or GaggiMate profile" };
+      var steps = r.steps;
+      if (opts.skipPreinfusion) {
+        var n = steps.length;
+        steps = steps.filter(function (s) { return !s.pi; });
+        if (steps.length < n) {
+          notes.push("Its pre-infusion steps are left out (the machine runs its own)");
+          // A first ramp that started from a removed step starts at its target instead.
+          if (steps.length && steps[0].fromPrev) steps[0].a = steps[0].b;
+        }
+      }
+      // The last step holds until the shot is stopped, so a trailing pause would leave the pump off.
+      while (steps.length > 1 && steps[steps.length - 1].b === 0) steps.pop();
+      if (!steps.length) return { error: "No steps that can be converted" };
+      // A ramp that became a hold (its start was left out) joins the hold that follows it.
+      steps = steps.reduce(function (out, s) {
+        var p = out[out.length - 1];
+        if (p && p.name === s.name && !p.trig && p.a === p.b && s.a === s.b && p.b === s.b) {
+          p.t += s.t; p.trig = s.trig; p.waited = p.waited || s.waited;
+        } else out.push(s);
+        return out;
+      }, []);
+      if (steps.some(function (s, i) { return s.waited && i < steps.length - 1; }))
+        notes.push("Steps that waited for a pressure run at most " + WAIT_MAX + " s");
+      var last = steps[steps.length - 1];
+      if (last.trig) { notes.push("The last step's trigger is left out: it holds until you stop the shot"); last.trig = ""; }
+      notes.unshift("Power: " + FULL_BAR + " bar or " + FULL_FLOW + " ml/s = 100, lower targets scaled down from there");
+      var recipe = "";
+      [16, 10, 6, 0].some(function (len) { recipe = write(steps, len); return recipe.length <= 255; });
+      if (recipe.length > 255)
+        return { error: "Its " + steps.length + " steps don't fit in a recipe (255 characters). Profiles that scan through many flow steps can't be imported" };
+      return { name: profileName(r.name), recipe: recipe, notes: notes };
+    };
+  })();
+  if (typeof module !== "undefined" && module.exports) module.exports = EVFConvert;
+  // ---- converter end ----
+  var ID = "bp-profiles";
+  var SHOTS_ID = "bp-shots";
+  var LIVE_ID = "bp-live";
+  var HISTORY_AFTER = "Shot";  // ESPHome section the history box follows
+  var HOLD_S = 8;        // how much of the "last step holds" tail to draw
+  var PROJECT = "EspressoVibeFlow";
+  var ACTIVE = "";  // the selected profile's name (/profiles.json, then the page's event stream)
+  var MACHINE = "Machine";  // espresso machine name, from /profiles.json (YAML: machine_name)
+
+  // Same styles for both boxes: added to the page and to ESPHome's entity-table shadow root.
+  var BOX = "bp-box";
+  function cssText() {
+    var b = "." + BOX;
+    return (
+      b + "{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e3e3e8;--card:#fafafa;--acc:#2a6fdb;--pi:#f3efe6;--hold:#eaf0fa;" +
+      "font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--fg);max-width:1100px;margin:24px auto;padding:0 12px;font-size:13px}" +
+      "@media (prefers-color-scheme:dark){" + b + "{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#98989d;--line:#38383a;--card:#242426;--acc:#6ea0ff;--pi:#2f2c26;--hold:#232c3d}}" +
+      b + " details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}" +
+      b + " summary{cursor:pointer;font-weight:600;font-size:15px;display:flex;align-items:baseline;gap:8px;list-style:none}" +
+      b + " summary::-webkit-details-marker{display:none}" +
+      b + " summary:before{content:'▸';color:var(--mut);font-size:11px;transition:transform .15s}" +
+      b + " details[open]>summary:before{transform:rotate(90deg)}" +
+      b + " .meta{margin-left:auto;font-weight:400;font-size:12px;color:var(--mut)}" +
+      b + " .mut{color:var(--mut)}" +
+      b + " code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}" +
+      b + " .recipe{display:block;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px;margin:6px 0;color:var(--mut);white-space:normal;word-break:break-word}" +
+      b + " .ref{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0 2px}" +
+      b + " .ref dt{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}" +
+      b + " .ref dd{margin:0}" +
+      b + " .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:12px}" +
+      b + " .card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}" +
+      b + " .card.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}" +
+      b + " .card h3{margin:0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}" +
+      b + " .pill{border-radius:10px;padding:1px 8px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}" +
+      b + " .pill.sel{background:var(--acc);color:#fff}" +
+      b + " .pill.ed{border:1px solid var(--line);color:var(--mut)}" +
+      b + " h3 .restore{margin-left:auto;font-weight:400}" +
+      b + " table{border-collapse:collapse;width:100%;margin-top:8px}" +
+      b + " td," + b + " th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}" +
+      b + " th{color:var(--mut);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.04em}" +
+      b + " th[title]{cursor:help}" +
+      b + " tr:last-child td{border-bottom:0}" +
+      b + " td.n," + b + " th.n{text-align:right;font-variant-numeric:tabular-nums}" +
+      b + " svg{width:100%;height:auto;display:block;margin-top:6px}" +
+      b + " svg text{fill:var(--mut);font-size:9px}" +
+      b + " .hist td{overflow-wrap:break-word}" + b + " .hist th," + b + " .hist td.n{white-space:nowrap}" +
+      "@media (max-width:700px){" + b + " .hist table," + b + " .hist tbody{display:block;width:100%}" +
+      b + " .hist tr:first-child{display:none}" + b + " .hist tr.trace{display:block}" +
+      b + " .hist tr.row{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line)}" +
+      b + " .hist tr.row td{border:0;padding:1px 0;text-align:left}" +
+      b + " .hist tr.row td:before{content:attr(data-l);display:block;color:var(--mut);font-size:10px;text-transform:uppercase;letter-spacing:.04em}" +
+      b + " .hist tr.row td.wide{grid-column:1/-1}" + b + " .hist tr.trace td{display:block}}" +
+      b + " .foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--mut)}" +
+      b + " button{font:inherit;font-size:12px;padding:3px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}" +
+      b + " .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px}" +
+      b + " .legend b{font-weight:600;font-variant-numeric:tabular-nums}" +
+      b + " .sw{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}" +
+      b + " .note{font-size:11px;color:var(--mut);margin-top:4px}" +
+      b + " .imp{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}" +
+      b + " .imp h4{margin:0 0 2px;font-size:13px}" + b + " .imp p{margin:6px 0}" +
+      b + " .imp .notes{margin:6px 0;padding-left:18px;color:var(--mut);font-size:12px}" +
+      b + " .imp .nm{width:min(100%,260px)}" + b + " .imp .fb," + b + " .imp .ff{width:4.5em}" + b + " .err{color:#d33}" +
+      b + " tr.row{cursor:pointer}" + b + " tr.row:hover td{background:var(--hold)}" + b + " tr.sel td{background:var(--hold)}" +
+      b + " tr.trace td{white-space:normal;padding:4px 0 12px}" +
+      b + " .hist td.stg{font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}" +
+      b + " .hist td{vertical-align:top}" +
+      b + " .tbox{width:100%}" +
+      ".bp-wide-row>div:last-child{min-width:0}" +
+      "@media (max-width:700px){.bp-wide-row{flex-wrap:wrap}.bp-wide-row>div:last-child{flex:1 1 100%;margin:6px 0 0}}" +
+      "textarea.bp-recipe{box-sizing:border-box;width:100%;min-width:0;min-height:9em;resize:vertical;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;" +
+      "padding:6px 8px;border-radius:6px;border:1px solid #7f7f7f55;background:transparent;color:inherit}" +
+      "#" + SHOTS_ID + ",#" + LIVE_ID + "{margin:8px 0;padding:0;max-width:none}" +
+      "#bp-sel{margin:0;padding:4px 12px 12px;max-width:none}#bp-sel:empty{display:none}#bp-sel svg text{font-size:11px}");
+  }
+  function css() {
+    var s = document.createElement("style");
+    s.textContent = cssText();
+    document.head.appendChild(s);
+  }
+
+  // The ESP32's web server has only a few sockets and the page already holds the event
+  // stream, so requests go ONE AT A TIME, with retries.
+  function getJSON(url, tries) {
+    tries = tries === undefined ? 3 : tries;
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error(url + " " + r.status);
+      return r.text();
+    }).then(function (t) {
+      return JSON.parse(t.replace(/\bNaN\b/g, "null"));
+    }).catch(function (e) {
+      if (tries <= 1) throw e;
+      return new Promise(function (res) { setTimeout(res, 700); }).then(function () { return getJSON(url, tries - 1); });
+    });
+  }
+  function entity(path) {
+    return getJSON("/" + path).then(function (j) { return j.value; }).catch(function () { return null; });
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function fmt(x, d) { return (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toString(); }
+
+  // Relative profile power (0 off, 1..100) -> raw pump power, as the firmware does.
+  function raw(p, minp) { return p > 0 ? minp + (100 - minp) * Math.min(p, 100) / 100 : 0; }
+
+  // W: drawing width in px (the graph is drawn at its real width so the text keeps its size).
+  function graph(steps, minp, piS, W) {
+    W = W || 360;
+    var H = W > 500 ? 200 : 170, L = 30, R = 8, T = 10, B = 24;
+    var total = piS, i;
+    for (i = 0; i < steps.length; i++) total += steps[i].s;
+    var tEnd = total + HOLD_S;
+    var x = function (t) { return L + (W - L - R) * t / tEnd; };
+    var y = function (v) { return T + (H - T - B) * (1 - v / 100); };
+    var out = [];
+    out.push('<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Raw pump power over time">');
+    // axes + grid
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      out.push('<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)" stroke-width="1"/>');
+      out.push('<text x="' + (L - 4) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + v + "</text>");
+    });
+    var step = tEnd > 60 ? 20 : tEnd > 30 ? 10 : 5;
+    for (var t = 0; t <= tEnd; t += step)
+      out.push('<text x="' + x(t) + '" y="' + (H - 8) + '" text-anchor="middle">' + t + "s</text>");
+    // machine pre-infusion band
+    if (piS > 0) {
+      out.push('<rect x="' + x(0) + '" y="' + T + '" width="' + (x(piS) - x(0)) + '" height="' + (H - T - B) + '" fill="var(--pi)"/>');
+      out.push('<text x="' + ((x(0) + x(piS)) / 2) + '" y="' + (T + 12) + '" text-anchor="middle">PI</text>');
+    }
+    // hold tail band
+    out.push('<rect x="' + x(total) + '" y="' + T + '" width="' + (x(tEnd) - x(total)) + '" height="' + (H - T - B) + '" fill="var(--hold)"/>');
+    out.push('<text x="' + ((x(total) + x(tEnd)) / 2) + '" y="' + (T + 12) + '" text-anchor="middle">hold</text>');
+    // power curve
+    var pts = [], t0 = piS;
+    for (i = 0; i < steps.length; i++) {
+      var s = steps[i];
+      if (i > 0) out.push('<line x1="' + x(t0) + '" x2="' + x(t0) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-dasharray="2 2"/>');
+      if (s.u) out.push('<text x="' + (x(t0) + 2) + '" y="' + (T + 24) + '" fill="var(--acc)">⏵' + esc(s.u) + "</text>");
+      pts.push(x(t0) + "," + y(raw(s.a, minp)));
+      pts.push(x(t0 + s.s) + "," + y(raw(s.b, minp)));
+      t0 += s.s;
+    }
+    var last = steps.length ? raw(steps[steps.length - 1].b, minp) : 100;
+    out.push('<polyline points="' + pts.join(" ") + '" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>');
+    out.push('<line x1="' + x(total) + '" x2="' + x(tEnd) + '" y1="' + y(last) + '" y2="' + y(last) + '" stroke="var(--acc)" stroke-width="2" stroke-dasharray="4 4"/>');
+    out.push("</svg>");
+    return out.join("");
+  }
+
+  // The selected profile's graph and steps, shown under Profile recipe.
+  function card(p, minp, piS, W) {
+    if (!p) return "";
+    if (p.kind === "manual")
+      return '<div class="card"><p class="mut">Manual power</p></div>';
+    var changed = p.edited || p.default_name !== undefined;
+    var head = "<h3>" + esc(p.name) + (changed ? '<span class="pill ed">Edited</span>' +
+      '<button class="restore" type="button">Restore original</button>' : "") + "</h3>";
+    if (!p.steps.length)
+      return '<div class="card">' + head + '<p class="mut">Empty · full power</p></div>';
+    var trig = p.steps.some(function (s) { return s.u; });
+    var rows = p.steps.map(function (s) {
+      var pw = s.a === 0 && s.b === 0 ? "pause" : s.a === s.b ? fmt(s.a, 0) : fmt(s.a, 0) + "→" + fmt(s.b, 0);
+      return "<tr><td>" + esc(s.n) + '</td><td class="n">' + (s.s > 0 ? fmt(s.s, 1) + " s" : "hold") + '</td><td class="n">' + pw + "</td>" +
+        (trig ? "<td>" + (s.u ? "<code>" + esc(s.u) + '</code> <span class="mut">≤' + fmt(s.m, 0) + " s</span>" : "") + "</td>" : "") + "</tr>";
+    });
+    return '<div class="card">' + head + graph(p.steps, minp, piS, W) +
+      '<table><tr><th>Step</th><th class="n">Time</th><th class="n">Power</th>' + (trig ? "<th>Until</th>" : "") + "</tr>" +
+      rows.join("") + "</table></div>";
+  }
+
+  // POST the URLs one after the other (the device has few sockets).
+  function posts(urls) {
+    return urls.reduce(function (pr, u) {
+      return pr.then(function () { return fetch(u, { method: "POST" }).catch(function () {}); })
+        .then(function () { return new Promise(function (res) { setTimeout(res, 250); }); });
+    }, Promise.resolve());
+  }
+
+  // Import a Decent or GaggiMate profile into a slot (Recipe syntax box).
+  var lastProfiles = [], imp = { json: null, res: null };
+  function importHtml() {
+    return '<div class="imp"><h4>Import a profile</h4>' +
+      '<p class="mut">A Decent (.json or .tcl) or GaggiMate (.json) profile</p>' +
+      '<input type="file" accept=".json,.tcl,application/json,text/plain"> ' +
+      '<label class="mut"><input type="checkbox" class="skip" checked> Leave out its pre-infusion steps</label>' +
+      '<p class="mut">Full power = <input type="number" class="fb" min="1" max="20" step="0.5" value="9"> bar or ' +
+      '<input type="number" class="ff" min="0.5" max="10" step="0.1" value="2"> ml/s</p>' +
+      '<div class="res"></div></div>';
+  }
+  // Imports go to the Custom slots only: empty ones first in mind, used ones replaced.
+  function slotOptions() {
+    var o = "", pick = -1, first = -1;
+    lastProfiles.forEach(function (p, i) {
+      var slot = p.default_name || p.name;
+      if (p.kind === "manual" || !/^Custom \d+$/.test(slot)) return;
+      if (first < 0) first = i;
+      if (pick < 0 && !p.steps.length) pick = i;
+      var label = slot + (p.name !== slot ? " · " + p.name : "") + (p.steps.length ? "" : " (empty)");
+      o += '<option value="' + i + '">' + esc(label) + "</option>";
+    });
+    return { html: o, pick: pick >= 0 ? pick : first };
+  }
+  function showImport(root) {
+    var res = root.querySelector(".imp .res");
+    if (!imp.json) { res.innerHTML = ""; return; }
+    var q = function (c) { return root.querySelector(".imp " + c); };
+    var r = EVFConvert(imp.json, { skipPreinfusion: q(".skip").checked,
+                                   fullBar: parseFloat(q(".fb").value), fullFlow: parseFloat(q(".ff").value) });
+    imp.res = r;
+    if (r.error) { res.innerHTML = '<p class="err">' + esc(r.error) + "</p>"; return; }
+    var so = slotOptions();
+    res.innerHTML = '<p><b>Name</b> <input class="nm" maxlength="32" value="' + esc(r.name) + '"></p>' +
+      '<textarea class="bp-recipe rc" maxlength="255">' + esc(r.recipe) + "</textarea>" +
+      '<ul class="notes">' + r.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>" +
+      '<p>Save to <select class="slot">' + so.html + '</select> <button type="button" class="save">Save and select</button> ' +
+      '<span class="msg mut"></span></p>';
+    var slotSel = res.querySelector(".slot"), msg = res.querySelector(".msg");
+    if (so.pick >= 0) slotSel.value = String(so.pick);
+    var warn = function () {
+      var p = lastProfiles[parseInt(slotSel.value, 10)];
+      msg.textContent = p && p.steps.length ? "Replaces " + p.name : "";
+    };
+    slotSel.onchange = warn;
+    warn();
+    res.querySelector(".save").onclick = function () {
+      var btn = this, i = parseInt(res.querySelector(".slot").value, 10), p = lastProfiles[i];
+      var name = res.querySelector(".nm").value.trim() || r.name, base = name, k = 2;
+      var taken = function (n) {
+        return lastProfiles.some(function (q, j) { return j !== i && q.name.toLowerCase() === n.toLowerCase(); });
+      };
+      while (taken(name)) name = (base.slice(0, 29) + " " + k++);
+      btn.disabled = true;
+      res.querySelector(".msg").textContent = "Saving…";
+      posts(["/select/Shot%20profile/set?option=" + encodeURIComponent(p.name),
+             "/text/Profile%20name/set?value=" + encodeURIComponent(name),
+             "/text/Profile%20recipe/set?value=" + encodeURIComponent(res.querySelector(".rc").value.replace(/\s*\n\s*/g, " ").trim())])
+        .then(function () { res.querySelector(".msg").textContent = "Saved"; setTimeout(render, 600); });
+    };
+  }
+  function wireImport(root) {
+    var box = root.querySelector(".imp");
+    if (!box || box.wired) return;
+    box.wired = true;
+    box.querySelector('input[type="file"]').onchange = function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      f.text().then(function (t) { imp.json = t; showImport(root); });
+    };
+    box.querySelector(".skip").onchange = function () { showImport(root); };
+    box.querySelector(".fb").oninput = box.querySelector(".ff").oninput = function () { showImport(root); };
+  }
+
+  var SEL_ID = "bp-sel", selNode = null, selArgs = null, selW = 360;
+  // Draw the selected profile's card, with the graph as wide as the column.
+  function drawSel() {
+    if (!selArgs) return;
+    var sel = selEl();
+    for (var k = 0; k < 2; k++) {
+      var html = card(selArgs[0], selArgs[1], selArgs[2], selW);
+      if (sel.innerHTML !== html) sel.innerHTML = html;
+      var c = sel.querySelector(".card"), w = c ? Math.floor(c.clientWidth - 26) : 0;
+      if (w < 200 || Math.abs(w - selW) < 4) break;
+      selW = w;
+    }
+    var cur = selArgs[0], rb = sel.querySelector("button.restore");
+    if (rb) rb.onclick = function () {  // back to the built-in recipe and name
+      rb.disabled = true;
+      var steps = [];
+      if (cur["default"] !== undefined) steps.push("/text/Profile%20recipe/set?value=" + encodeURIComponent(cur["default"]));
+      if (cur.default_name !== undefined) steps.push("/text/Profile%20name/set?value=");
+      posts(steps).then(function () { setTimeout(render, 500); });
+    };
+  }
+  window.addEventListener("resize", function () {
+    clearTimeout(drawSel.t);
+    drawSel.t = setTimeout(drawSel, 200);
+  });
+  function selEl() {
+    if (!selNode) {
+      selNode = document.createElement("div");
+      selNode.id = SEL_ID;
+      selNode.className = BOX;
+    }
+    return selNode;
+  }
+
+  // Shot history: the newest page is refreshed with the page; older pages load on "Show more".
+  var older = [], lastShots = null;
+  function mergedShots(data) {
+    var seen = {}, all = [];
+    data.shots.concat(older).forEach(function (s) { if (!seen[s.n]) { seen[s.n] = 1; all.push(s); } });
+    all.sort(function (a, b) { return b.n - a.n; });
+    return all.slice(0, data.count);
+  }
+  function shotsBox(data) {
+    var list = mergedShots(data);
+    var fmtT = function (t) {
+      if (!t) return "—";
+      var d = new Date(t * 1000);
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " +
+        d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    };
+    var na = '<span class="mut">—</span>';
+    var g = function (v) { return v === null || v === undefined ? na : fmt(v, 1) + " g"; };
+    var stages = function (st) {
+      if (!st) return na;
+      return st.split("|").map(function (x) {
+        var i = x.lastIndexOf(":");
+        return i < 0 ? esc(x) : esc(x.slice(0, i)) + ": " + esc(x.slice(i + 1)) + "g";
+      }).join("<br>");
+    };
+    var rows = list.map(function (s) {
+      var open = openTrace === s.n;
+      var td = function (label, v, cls) { return '<td data-l="' + label + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + v + "</td>"; };
+      return '<tr class="row' + (open ? " sel" : "") + '" data-n="' + s.n + '" title="Show this shot\'s graph">' +
+        td("#", (open ? "▾ " : "▸ ") + s.n, "n") + td("When", fmtT(s.t)) + td("Profile", esc(s.p)) +
+        td("Time", fmt(s.d, 1) + " s", "n") + td("PI", s.pi === null ? na : fmt(s.pi, 1) + " s", "n") +
+        td("At PI end", g(s.gh), "n") + td("Yield", g(s.g), "n") +
+        td("Stages", stages(s.st), "stg wide") + td("Triggers", s.tr ? esc(s.tr) : na, "wide") + "</tr>" +
+        (open ? '<tr class="trace"><td colspan="9"><div class="tbox">' + traceHtml(s) + "</div></td></tr>" : "");
+    });
+    var th = function (label, tip, n) { return "<th" + (n ? ' class="n"' : "") + ' title="' + tip + '">' + label + "</th>"; };
+    return '<details class="shots"' + (shotsOpen ? " open" : "") + '><summary>Shot history<span class="meta">' +
+      list.length + " of " + data.count + (data.total > data.count ? " · " + data.total + " total" : "") + "</span></summary>" +
+      (rows.length ? '<div class="hist"><table><tr>' + th("#", "Shot number", 1) + th("When", "Button press") +
+        th("Profile", "Profile at the button press") + th("Time", "Button press to last pump stroke", 1) +
+        th("PI", "Machine's own pre-infusion before the handover", 1) +
+        th("At PI end", "Cup weight at the handover", 1) + th("Yield", "Cup weight once the drips stop", 1) +
+        th("Stages", "Grams added in each stage, up to the last pump stroke") +
+        th("Triggers", "Steps ended by weight or flow, skipped, or at their max") +
+        "</tr>" + rows.join("") + "</table></div>" : '<p class="mut">No shots yet.</p>') +
+      '<div class="foot"><span></span><span>' +
+      (list.length < data.count ? '<button type="button" id="bp-more">Show more</button> ' : "") +
+      '<button type="button" id="bp-clear">Clear history</button></span></div></details>';
+  }
+  var shotsOpen = true;
+
+  // One shot's graph, loaded from /shot_trace.json when its row is clicked.
+  var openTrace = null, traces = {};
+  function traceHtml(s) {
+    var t = traces[s.n];
+    if (!t || t === "loading") return '<div class="note">Loading the graph…</div>';
+    if (t === "error") return '<div class="note">Couldn\'t load the graph.</div>';
+    if (t.none) return '<div class="note">No graph available.</div>';
+    var d = { power: [], flow: [], bar: [], marks: t.marks || [] }, end = s.d + 1;
+    ["power", "flow", "bar"].forEach(function (k) {
+      (t[k] || []).forEach(function (v, i) { if (i * t.dt <= end) d[k].push([i * t.dt, v]); });
+    });
+    d.marks = d.marks.filter(function (m) { return m[0] <= end; });
+    return chartSvg(d, Math.min(end, (t.power || []).length * t.dt)) +
+      '<div class="legend">' + legendItem(COLORS.power, "Pump power (%)") + legendItem(COLORS.flow, "Flow (g/s)") +
+      legendItem(COLORS.bar, "Est. pressure (bar)") + "</div>" +
+      '<div class="note">Shot #' + s.n + " · " + esc(s.p) + " · " + fmt(s.d, 1) + " s</div>";
+  }
+  function toggleTrace(n) {
+    openTrace = openTrace === n ? null : n;
+    if (openTrace !== null && (!traces[n] || traces[n] === "error")) {
+      traces[n] = "loading";
+      getJSON("/shot_trace.json?n=" + n).then(function (t) { traces[n] = t; })
+        .catch(function () { traces[n] = "error"; }).then(drawShots);
+    }
+    drawShots();
+  }
+  function explain(minp, mode, piS) {
+    var ho = mode === "Off" ? "from the button press" : mode === "Fixed time" ? fmt(piS, 1) + " s after the button press" :
+      "after the machine's pre-infusion (≈" + fmt(piS, 1) + " s)";
+    return '<dl class="ref">' +
+      "<dt>Format</dt><dd><code>name time power [until trigger] [max time]; …</code> · the last step may leave out its time</dd>" +
+      "<dt>Power</dt><dd><code>0</code> pause · <code>1</code> minimum (" + fmt(minp, 0) + " % raw) · <code>100</code> full · <code>25-100</code> ramp, then hold</dd>" +
+      "<dt>Until</dt><dd><code>3g</code> cup weight · <code>+4g</code> gained in step · <code>1.5g/s</code> / <code>&lt;1g/s</code> flow · <code>max 20s</code> limit</dd>" +
+      "<dt>Timing</dt><dd>Starts " + ho + ". The last step holds until the shot stops. Without a scale, steps run their time.</dd>" +
+      "<dt>Edit</dt><dd>Select a profile in <i>Shot profile</i>, then edit <i>Profile recipe</i> under Configuration.</dd>" +
+      "</dl>";
+  }
+
+  // Put the history box right after ESPHome's "Shot" section (inside its shadow DOM).
+  function tableRoot() {
+    var app = document.querySelector("esp-app");
+    var t = app && app.shadowRoot && app.shadowRoot.querySelector("esp-entity-table");
+    return t && t.shadowRoot;
+  }
+  var shotsNode = null;
+  function shotsEl() {
+    if (!shotsNode) {
+      shotsNode = document.createElement("section");
+      shotsNode.id = SHOTS_ID;
+      shotsNode.className = BOX;
+    }
+    return shotsNode;
+  }
+  // "Profile recipe": the page draws a one-line input. Hide it and edit in a tall text box instead;
+  // a change is handed back to the input, so the page saves it as usual. Enter saves.
+  var RECIPE = "text/Profile recipe", recipeTa = null;
+  function recipeBox(root) {
+    var inp = root.querySelector('input[name="' + RECIPE + '"]');
+    if (!inp) return;
+    if (inp.style.display !== "none" || !recipeTa || !recipeTa.isConnected) {
+      if (recipeTa) recipeTa.remove();
+      var ta = document.createElement("textarea");
+      ta.className = "bp-recipe";
+      ta.spellcheck = false;
+      ta.maxLength = inp.maxLength > 0 ? inp.maxLength : 255;
+      ta.value = inp.value;
+      ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ta.blur(); } });
+      ta.addEventListener("change", function () {
+        inp.value = ta.value.replace(/\s*\n\s*/g, " ").trim();
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      inp.style.display = "none";
+      inp.after(ta);
+      var row = inp.closest(".entity-row");
+      if (row) row.classList.add("bp-wide-row");
+      recipeTa = ta;
+      recipeTa.inp = inp;
+    }
+  }
+  setInterval(function () {  // follow the device's value (profile switched, reset) unless editing
+    if (recipeTa && recipeTa.isConnected && document.activeElement !== recipeTa &&
+        !(recipeTa.getRootNode().activeElement === recipeTa) && recipeTa.value !== recipeTa.inp.value)
+      recipeTa.value = recipeTa.inp.value;
+  }, 1000);
+
+  // Page layout: one centred column instead of entities beside a half-screen log, with the Shot
+  // profiles box moved into that column so the debug log comes last.
+  var LAYOUT = "h1+div:not(#bp-sub){display:none}" +  // "started ... ago" (shown as the Uptime entity instead)
+    ".flex-grid-half{display:block!important;max-width:900px;margin:0 auto}" +
+    ".flex-grid-half .col{width:auto!important;display:block!important;overflow:visible!important;margin:8px!important}" +
+    "#" + ID + "{margin:16px 0 8px;padding:0;max-width:none}" +
+    "@media (max-width:700px){form.tab-container{display:flex;flex-wrap:wrap;gap:6px;align-items:center}" +
+    "form.tab-container input[type=file]{min-width:0;max-width:100%}}";
+  var appObserved = false;
+  function layout() {
+    var app = document.querySelector("esp-app"), ar = app && app.shadowRoot;
+    if (!ar) return;
+    if (!ar.getElementById("bp-layout")) {
+      var st = document.createElement("style");
+      st.id = "bp-layout";
+      st.textContent = cssText() + LAYOUT;
+      ar.appendChild(st);
+    }
+    // Page title: "<project> · <machine>".
+    var h1 = ar.querySelector("h1");
+    if (h1 && MACHINE !== "Machine") {
+      var title = PROJECT + " · " + MACHINE;
+      if (h1.textContent.trim() !== title) {
+        // Change the text node, not the element, so ESPHome's page code still owns it.
+        var tw = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT), tn;
+        while ((tn = tw.nextNode()) && !tn.data.trim());
+        if (tn) tn.data = title; else h1.textContent = title;
+      }
+      if (document.title !== title) document.title = title;
+    }
+    // Subheading: the active profile, in place of ESPHome's hidden "started ... ago" line.
+    if (h1 && ACTIVE) {
+      var sub = ar.getElementById("bp-sub");
+      if (!sub) {
+        sub = document.createElement("div");
+        sub.id = "bp-sub";
+        sub.style.cssText = "text-align:center;opacity:.75;font-size:.95em;margin:2px 0 6px";
+      }
+      var anchor = h1.nextElementSibling && h1.nextElementSibling.id !== "bp-sub" ? h1.nextElementSibling : h1;
+      if (anchor.nextElementSibling !== sub) anchor.after(sub);
+      var txt = ACTIVE;
+      if (sub.textContent !== txt) sub.textContent = txt;
+    }
+    var table = ar.querySelector("esp-entity-table"), box = document.getElementById(ID) || ar.getElementById(ID);
+    if (table && box && table.nextElementSibling !== box) table.after(box);
+    if (!appObserved) {
+      appObserved = true;
+      new MutationObserver(function () { layout(); }).observe(ar, { childList: true, subtree: true });
+    }
+  }
+
+  var observed = false;
+  function place() {
+    layout();
+    var el = shotsEl(), root = tableRoot();
+    if (root) {
+      if (!root.getElementById("bp-style")) {
+        var st = document.createElement("style");
+        st.id = "bp-style";
+        st.textContent = cssText();
+        root.appendChild(st);
+      }
+      recipeBox(root);
+      // On a phone, the recipe box and sliders get a line of their own instead of overflowing.
+      var sl = root.querySelectorAll("esp-range-slider");
+      for (var q = 0; q < sl.length; q++) {
+        var srow = sl[q].closest(".entity-row");
+        if (srow && !srow.classList.contains("bp-wide-row")) srow.classList.add("bp-wide-row");
+      }
+      var rin = root.querySelector('input[name="' + RECIPE + '"]'), rrow = rin && rin.closest(".entity-row");
+      if (rrow && rrow.nextElementSibling !== selEl()) rrow.after(selEl());
+      var heads = root.querySelectorAll(".tab-header");
+      for (var i = 0; i < heads.length; i++) {
+        if (heads[i].textContent.trim() !== HISTORY_AFTER) continue;
+        var after = heads[i].nextElementSibling;  // the section's entity list
+        var live = liveEl();
+        if (heads[i].previousElementSibling !== live) heads[i].before(live);  // Live shot above Shot
+        if (after && after.nextElementSibling !== el) after.after(el);
+        if (!observed) {
+          observed = true;
+          new MutationObserver(function () { place(); }).observe(root, { childList: true, subtree: true });
+        }
+        return;
+      }
+    }
+    // Fallback: below the profiles box at the end of the page.
+    if (!el.parentNode) {
+      var app0 = document.querySelector("esp-app");
+      var pb = document.getElementById(ID) || (app0 && app0.shadowRoot && app0.shadowRoot.getElementById(ID));
+      if (pb) pb.after(el); else document.body.appendChild(el);
+    }
+    if (!liveEl().parentNode) document.body.prepend(liveEl());
+  }
+
+  var busy = false, namesSig = "";
+  function render() {
+    if (busy) return;
+    busy = true;
+    var r = [];
+    var seq = [
+      function () { return getJSON("/profiles.json"); },
+      function () { return getJSON("/shots.json?offset=0&limit=20").catch(function () { return { total: 0, count: 0, max: 100, shots: [] }; }); },
+      function () { return entity("number/Minimum%20pump%20power"); },
+      function () { return entity("select/Pre-infusion%20handover"); },
+      function () { return entity("number/Handover%20time"); },
+      function () { return entity("sensor/Machine%20pre-infusion%20time"); },
+    ];
+    seq.reduce(function (p, f) {
+      return p.then(f).then(function (v) { r.push(v); });
+    }, Promise.resolve()).then(function () {
+      var data = r[0], shots = r[1], minp = parseFloat(r[2]) || 0, mode = r[3] || "Auto-detect";
+      if (data.machine) MACHINE = data.machine;
+      if (data.profiles[data.active]) ACTIVE = data.profiles[data.active].name;
+      var hoT = parseFloat(r[4]), measured = parseFloat(r[5]);
+      var piS = mode === "Off" ? 0 : mode === "Fixed time" ? (hoT || 0) :
+        (measured > 0 ? measured : (data.machine_pi || 0));
+      selArgs = [data.profiles[data.active], minp, piS];
+      drawSel();
+      var app = document.querySelector("esp-app");
+      var box = document.getElementById(ID) || (app && app.shadowRoot && app.shadowRoot.getElementById(ID));
+      var openState = box && box.querySelector("details.main") ? box.querySelector("details.main").open : true;
+      var sh = shotsEl();
+      if (sh.querySelector("details.shots")) shotsOpen = sh.querySelector("details.shots").open;
+      if (!box) {
+        box = document.createElement("section");
+        box.id = ID;
+        box.className = BOX;
+        document.body.appendChild(box);
+      }
+      if (!box.querySelector(".refh")) {
+        box.innerHTML = '<details class="main"' + (openState ? " open" : "") + '><summary>Recipe syntax</summary>' +
+          '<div class="refh"></div>' + importHtml() + "</details>";
+      }
+      var ref = explain(minp, mode, piS), refh = box.querySelector(".refh");
+      if (refh.getAttribute("data-h") !== ref) { refh.innerHTML = ref; refh.setAttribute("data-h", ref); }
+      wireImport(box);
+      // ESPHome's page lists the profile names it got when it loaded: reload it after a rename.
+      var sig = data.profiles.map(function (p) { return p.name; }).join("|");
+      if (namesSig && sig !== namesSig) { location.reload(); return; }
+      namesSig = sig;
+      lastProfiles = data.profiles;
+      layout();
+      lastShots = shots;
+      drawShots();
+      place();
+    }).catch(function (e) {
+      console.warn("profiles panel:", e);
+    }).then(function () { busy = false; });
+  }
+
+  var soonT = 0;
+  function soon() {  // re-read /profiles.json shortly after a change (coalesces bursts)
+    clearTimeout(soonT);
+    soonT = setTimeout(function () { if (busy) soon(); else render(); }, 600);
+  }
+
+  function drawShots() {
+    var sh = shotsEl();
+    if (sh.querySelector("details.shots")) shotsOpen = sh.querySelector("details.shots").open;
+    sh.innerHTML = shotsBox(lastShots);
+    var btn = sh.querySelector("#bp-clear");
+    if (btn) btn.onclick = function () {
+      if (!confirm("Clear the whole shot history?")) return;
+      older = [];
+      fetch("/shots/clear", { method: "POST", headers: { "Content-Length": "0" } }).then(render);
+    };
+    var rows = sh.querySelectorAll("tr.row");
+    for (var i = 0; i < rows.length; i++)
+      rows[i].onclick = function () { toggleTrace(parseInt(this.getAttribute("data-n"), 10)); };
+    var more = sh.querySelector("#bp-more");
+    if (more) more.onclick = function () {
+      more.disabled = true;
+      getJSON("/shots.json?offset=" + mergedShots(lastShots).length + "&limit=20").then(function (d) {
+        older = older.concat(d.shots);
+        drawShots();
+      }).catch(function () { more.disabled = false; });
+    };
+  }
+
+  // ---- Live shot chart ---------------------------------------------------------------
+  // Samples come from ESPHome's state events. Each series is a list of [seconds since the
+  // button press, value or null]. A new shot clears the chart; the last shot stays until then.
+  var COLORS = { power: "#2a6fdb", flow: "#2e9d5b", bar: "#e07b00" };
+  var SRC = {
+    "sensor/Pump power": "power", "sensor/Scale flow": "flow", "sensor/Estimated pressure": "bar",
+  };
+  var live = { running: false, t0: 0, end: 0, power: [], flow: [], bar: [], marks: [], phase: "", has: false };
+  var liveNode = null, liveTimer = null;
+  function liveEl() {
+    if (!liveNode) {
+      liveNode = document.createElement("section");
+      liveNode.id = LIVE_ID;
+      liveNode.className = BOX;
+      liveNode.innerHTML = '<details class="live" open><summary>Live shot<span class="meta"></span></summary><div class="body"></div></details>';
+    }
+    return liveNode;
+  }
+  function nowS() { return (Date.now() - live.t0) / 1000; }
+  function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+  function onState(e) {
+    var j;
+    try { j = JSON.parse(e.data); } catch (x) { return; }
+    var id = j.id || j.name_id;
+    if (id === "select/Shot profile" && j.value) { ACTIVE = j.value; layout(); }
+    if (id === "select/Shot profile" || id === "text/Profile recipe" || id === "text/Profile name" || id === "number/Minimum pump power" ||
+        id === "select/Pre-infusion handover" || id === "number/Handover time") soon();
+    if (id === "binary_sensor/Shot running") {
+      if (j.value === true && !live.running) {
+        live = { running: true, t0: Date.now(), end: 0, power: [], flow: [], bar: [], marks: [], phase: live.phase, has: true };
+        if (live.phase && live.phase !== "Idle") live.marks.push([0, live.phase]);
+      } else if (j.value === false && live.running) {
+        live.running = false;
+        live.end = nowS();
+      }
+    } else if (id === "sensor/Shot time") {
+      // Page opened mid-shot: line the chart up with the shot timer once.
+      var st = num(j.value);
+      if (st !== null && live.running && !live.synced) {
+        live.synced = true;
+        var shift = st - nowS();
+        if (shift > 0.5) {
+          live.t0 -= shift * 1000;
+          ["power", "flow", "bar"].forEach(function (k) { live[k].forEach(function (p) { p[0] += shift; }); });
+          live.marks.forEach(function (m) { m[0] += shift; });
+        }
+      }
+      return;
+    } else if (id === "text_sensor/Shot phase") {
+      var ph = typeof j.value === "string" ? j.value : j.state;
+      if (ph && ph !== live.phase) {
+        live.phase = ph;
+        if (live.running && ph !== "Idle") live.marks.push([nowS(), ph]);
+      }
+    } else if (SRC[id]) {
+      if (!live.running && !(live.end && nowS() < live.end + 3)) return;  // keep 3 s after the end
+      live[SRC[id]].push([nowS(), num(j.value)]);
+    } else {
+      return;
+    }
+    scheduleLive();
+  }
+  function scheduleLive() {
+    if (liveTimer) return;
+    liveTimer = setTimeout(function () { liveTimer = null; drawLive(); }, 300);
+  }
+  function lastVal(s) {
+    for (var i = s.length - 1; i >= 0; i--) if (s[i][1] !== null) return s[i][1];
+    return null;
+  }
+  function liveSvg() {
+    return chartSvg(live, live.running ? nowS() : (live.end ? live.end + 3 : nowS()));
+  }
+  // d: {power, flow, bar: [[s, value or null]], marks: [[s, phase name]]}. tNow: where held lines end.
+  function chartSvg(d, tNow) {
+    var W = 640, H = 230, L = 34, R = 62, T = 18, B = 22;
+    var tEnd = Math.max(30, Math.ceil(tNow / 10) * 10);
+    var x = function (t) { return L + (W - L - R) * Math.max(0, Math.min(t, tEnd)) / tEnd; };
+    var yr = function (v, max) { return T + (H - T - B) * (1 - Math.max(0, Math.min(v, max)) / max); };
+    var MAXB = 16, MAXF = 4;
+    var o = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Live shot chart">';
+    // Machine pre-infusion: shaded until the first step after it.
+    for (var i = 0; i < d.marks.length; i++) {
+      if (d.marks[i][1] !== "Machine pre-infusion") continue;
+      var nx = d.marks[i + 1] ? d.marks[i + 1][0] : tNow;
+      o += '<rect x="' + x(d.marks[i][0]) + '" y="' + T + '" width="' + Math.max(0, x(nx) - x(d.marks[i][0])) +
+        '" height="' + (H - T - B) + '" style="fill:var(--pi)"/>';
+    }
+    // Grid: 5 lines shared by the three scales.
+    for (var k = 0; k <= 4; k++) {
+      var gy = T + (H - T - B) * k / 4;
+      o += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" style="stroke:var(--line)"/>';
+      o += '<text x="' + (L - 4) + '" y="' + (gy + 3) + '" text-anchor="end" style="fill:' + COLORS.power + '">' + (100 - 25 * k) + "</text>";
+      o += '<text x="' + (W - R + 4) + '" y="' + (gy + 3) + '" style="fill:' + COLORS.bar + '">' + (MAXB - MAXB / 4 * k) + "</text>";
+      o += '<text x="' + (W - R + 30) + '" y="' + (gy + 3) + '" style="fill:' + COLORS.flow + '">' + (MAXF - MAXF / 4 * k) + "</text>";
+    }
+    o += '<text x="' + (L - 4) + '" y="' + (T - 6) + '" text-anchor="end" style="fill:' + COLORS.power + '">%</text>';
+    o += '<text x="' + (W - R + 4) + '" y="' + (T - 6) + '" style="fill:' + COLORS.bar + '">bar</text>';
+    o += '<text x="' + (W - R + 30) + '" y="' + (T - 6) + '" style="fill:' + COLORS.flow + '">g/s</text>';
+    var step = tEnd > 60 ? 20 : 10;
+    for (var s = 0; s <= tEnd; s += step)
+      o += '<text x="' + x(s) + '" y="' + (H - 6) + '" text-anchor="middle">' + s + (s === 0 ? "" : " s") + "</text>";
+    // Step changes.
+    // Step labels: a label that would run into the previous one on its line drops to the next line.
+    var rowEnd = [];
+    d.marks.forEach(function (m, n) {
+      if (n === 0 || m[1] === "Machine pre-infusion") return;
+      var mx = x(m[0]), w = 5.2 * m[1].length + 6, row = 0;
+      while (row < 3 && rowEnd[row] !== undefined && mx < rowEnd[row]) row++;
+      rowEnd[row] = mx + w;
+      o += '<line x1="' + mx + '" x2="' + mx + '" y1="' + T + '" y2="' + (H - B) + '" style="stroke:var(--mut);stroke-dasharray:3 3;opacity:.6"/>' +
+        '<text x="' + (mx + 3) + '" y="' + (T + 9 + 11 * row) + '">' + esc(m[1]) + "</text>";
+    });
+    // Series. Power holds its value until the next change; flow and pressure join their samples.
+    function line(pts, ys, color, hold) {
+      var d = "", pen = false, prev = null;
+      pts.forEach(function (p) {
+        if (p[1] === null) { if (hold && pen) d += "L" + x(p[0]) + "," + ys(prev); pen = false; return; }
+        if (pen && hold) d += "L" + x(p[0]) + "," + ys(prev);
+        d += (pen ? "L" : "M") + x(p[0]) + "," + ys(p[1]);
+        pen = true;
+        prev = p[1];
+      });
+      if (hold && pen) d += "L" + x(tNow) + "," + ys(prev);
+      return d ? '<path d="' + d + '" style="fill:none;stroke:' + color + ';stroke-width:2;stroke-linejoin:round"/>' : "";
+    }
+    o += line(d.power, function (v) { return yr(v, 100); }, COLORS.power, true);
+    o += line(d.flow, function (v) { return yr(v, MAXF); }, COLORS.flow, false);
+    o += line(d.bar, function (v) { return yr(v, MAXB); }, COLORS.bar, false);
+    return o + "</svg>";
+  }
+  function legendItem(c, label, v) {
+    return '<span><span class="sw" style="background:' + c + '"></span>' + label + (v ? " <b>" + v + "</b>" : "") + "</span>";
+  }
+  function drawLive() {
+    var el = liveEl(), body = el.querySelector(".body"), meta = el.querySelector(".meta");
+    if (!live.has) {
+      meta.textContent = "waiting for a shot";
+      body.innerHTML = "";
+      return;
+    }
+    meta.textContent = live.running ? "running · " + fmt(nowS(), 0) + " s" : "last shot · " + fmt(live.end, 1) + " s";
+    var p = lastVal(live.power), f = lastVal(live.flow), b = lastVal(live.bar);
+    var item = legendItem;
+    body.innerHTML = liveSvg() +
+      '<div class="legend">' +
+      item(COLORS.power, "Pump power", p === null ? "–" : fmt(p, 0) + " %") +
+      item(COLORS.flow, "Flow", f === null ? "–" : fmt(f, 1) + " g/s") +
+      item(COLORS.bar, "Est. pressure", b === null ? "–" : "~" + fmt(b, 1) + " bar") + "</div>";
+  }
+  function listenLive() {
+    if (!window.source) { setTimeout(listenLive, 500); return; }
+    window.source.addEventListener("state", onState);
+    drawLive();
+    // Keep the time axis and held power line moving while a shot runs.
+    setInterval(function () { if (live.running && !document.hidden) drawLive(); }, 1000);
+  }
+
+  function start() {
+    css();
+    listenLive();
+    setTimeout(render, 1500);  // let the page open its own connections first
+    // ESPHome builds its sections as entities arrive: keep trying to place the history box.
+    var tries = 0, t = setInterval(function () { place(); if (observed || ++tries > 30) clearInterval(t); }, 1000);
+    // Refresh now and then (profile choice, custom recipes, minimum, handover may change).
+    setInterval(function () { if (!document.hidden) render(); }, 15000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) render(); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

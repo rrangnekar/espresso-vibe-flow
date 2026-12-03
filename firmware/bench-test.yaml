@@ -1,0 +1,70 @@
+# =============================================================================
+# BENCH TEST PACKAGE: simulate a machine (Bambino-like pattern) with NO mains connected.
+#
+# Wiring for the bench test (ESP32 only, dimmer NOT connected):
+#   jumper  ${sim_pin} (fake zero-cross out)  ->  ${zc_pin} (zero-cross in)
+#   LED + 330 ohm resistor from ${gate_pin} (DIM) to GND, to see the pump drive
+#
+# bench.yaml builds a bench device with this package: flash a spare ESP32 with it, then press
+# "SIM: pull a shot". Never connect a dimmer to a board running it.
+# =============================================================================
+substitutions:
+  sim_pin: GPIO25
+
+web_server:
+  sorting_groups:
+    - { id: grp_sim, name: "Bench test", sorting_weight: 40 }
+
+output:
+  # Fake Z-C output. The real Bambino (measured): ~3 s pre-infusion at 120 pulses/s,
+  # 0.5-4 ms wide, then full power at 60 pulses/s, ~480 us wide.
+  - platform: ledc
+    id: sim_zc
+    pin: ${sim_pin}
+    frequency: 120Hz
+
+number:
+  - platform: template
+    id: sim_shot_len_s
+    name: "SIM: full-power time"
+    web_server: { sorting_group_id: grp_sim, sorting_weight: 3 }
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 1
+    max_value: 60
+    step: 1
+    mode: box
+    optimistic: true
+    initial_value: 25
+
+script:
+  - id: sim_shot
+    mode: restart
+    then:
+      # Machine pre-infusion: 120 pulses/s, ~2 ms wide, for 3 s.
+      - logger.log: "SIM: machine pre-infusion (120/s, wide pulses)"
+      - output.ledc.set_frequency: { id: sim_zc, frequency: 120Hz }
+      - output.set_level: { id: sim_zc, level: 24% }
+      - delay: 3s
+      # Full power: 60 pulses/s, ~0.5 ms wide.
+      - logger.log: "SIM: full power (60/s, narrow pulses)"
+      - output.ledc.set_frequency: { id: sim_zc, frequency: 60Hz }
+      - output.set_level: { id: sim_zc, level: 3% }
+      - delay: !lambda "return (uint32_t) (id(sim_shot_len_s).state * 1000.0f);"
+      - output.turn_off: sim_zc
+      - logger.log: "SIM: shot over"
+
+button:
+  - platform: template
+    name: "SIM: pull a shot"
+    web_server: { sorting_group_id: grp_sim, sorting_weight: 1 }
+    icon: mdi:play
+    on_press:
+      - script.execute: sim_shot
+  - platform: template
+    name: "SIM: stop"
+    web_server: { sorting_group_id: grp_sim, sorting_weight: 2 }
+    icon: mdi:stop
+    on_press:
+      - script.stop: sim_shot
+      - output.turn_off: sim_zc

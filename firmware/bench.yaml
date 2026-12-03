@@ -1,0 +1,18 @@
+# =============================================================================
+# BENCH DEVICE: a spare ESP32 on the desk that simulates a machine, with NO mains and NO dimmer.
+# It's the example device (bambino-pump.yaml) plus the bench-test.yaml package, under its own
+# name so it doesn't replace a real device on the network or in Home Assistant.
+#
+#   jumper GPIO25 (fake zero-cross out) -> GPIO18 (zero-cross in)
+#   LED + 220-330 ohm resistor from GPIO19 (DIM) to GND, to see the pump drive
+#
+#   ../.venv/bin/esphome run bench.yaml          # then press "SIM: pull a shot" on its web page
+# =============================================================================
+substitutions:
+  device_name: evf-bench
+  friendly_name: EspressoVibeFlow Bench
+  fallback_ap_ssid: "EspressoVibeFlow Bench"
+
+packages:
+  device: !include bambino-pump.yaml
+  bench: !include bench-test.yaml

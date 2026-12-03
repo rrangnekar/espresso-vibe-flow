@@ -1,0 +1,175 @@
+# Using EspressoVibeFlow
+
+> ⚠️ **Use at your own risk.** This involves a machine on mains voltage. The authors are not
+> responsible or liable for any damage, loss, injury or other incident. See [DISCLAIMER.md](../DISCLAIMER.md).
+
+This page uses the Breville Bambino as the example. Building and installing are covered in the
+[main README](../README.md).
+
+## How a shot works
+1. You press a cup button. The Bambino runs its own pre-infusion for about 8 s, and the ESP32
+   passes it through untouched.
+2. Once the Bambino reaches steady full power (for *Handover time*), the ESP32 takes over and runs
+   the selected profile step by step.
+3. The last step holds until you press the button again or the Bambino reaches its volumetric target.
+   The ESP32 never stops a shot ([why](../README.md#why-shots-arent-stopped-automatically)).
+4. Steam and hot water are recognised within about a second and passed through to the machine for control.
+5. The shot is added to the history.
+
+## The web page and Home Assistant
+The web page (`http://bambino-pump.local`) shows, from top to bottom, Live shot, Shot, Shot history,
+Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
+selected shot profile's name under it. Home Assistant gets the same 23 entities. Every change
+is saved to flash within 5 s.
+
+| Group | Entities |
+|---|---|
+| Shot | Shot profile, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure |
+| Configuration | Profile name, Profile recipe, Profile status, Manual power, Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
+| Diagnostic | Line pulses per second, Machine pre-infusion time, Zero-cross logging, Scale battery, Uptime |
+
+A few that need explaining:
+- *Shot phase* is Idle, Machine pre-infusion, Steam, Hot water, Manual or the name of the current step.
+- *Pump power* is the raw share of mains cycles reaching the pump. It reads 100 while the machine is
+  in charge.
+- *Pre-infusion handover* is Auto-detect (recommended), Fixed time or Off. Off runs the profile from
+  the first stroke, and then steam and hot water aren't protected.
+- *Handover time* is how long full power must be steady in Auto-detect, or the delay after the press
+  in Fixed time.
+- *Minimum pump power* is calibrated once with a puck (see
+  [Testing and first setup](../README.md#testing-and-first-setup)).
+- *Line pulses per second* is 0 at idle, about 120 during the Bambino's pre-infusion and about 60
+  at full power.
+
+**Live shot** draws pump power, scale flow and estimated pressure against the time since the button
+press, with the machine's pre-infusion shaded and a dashed line at each step. It builds up while the
+page is open and keeps the last shot until the next one starts.
+
+**Shot history** keeps the last 100 shots. Each row shows the time, profile, duration, the machine's
+pre-infusion time, the weight at handover, the yield, the grams added in each stage (up to the last pump stroke) and
+which steps ended on a trigger. Click a row to see that shot's graph, with power, flow and estimated
+pressure every 0.5 s for up to 100 s. Times come from SNTP.
+
+Under *Profile recipe* in Configuration, a graph shows the selected profile's power against time, with its steps. It updates when you pick another profile or edit the recipe. **Recipe syntax**, at the bottom, is a short reminder of how recipes are written.
+
+## Shot profiles
+Every profile is a one-line recipe. Select it in *Shot profile* and edit *Profile recipe*. The change
+is saved straight away, with no re-flash, and *Profile status* shows an error if the recipe doesn't
+parse. *Profile name* renames the selected profile; leave it empty to go back to the original name.
+An edited or renamed profile has a *Restore original* button next to its graph, which puts back its
+built-in name and recipe. *Reset settings* restores every name, recipe and setting. There are nine
+built-in profiles, ten Custom slots and Manual.
+
+After a rename, the web page reloads to show the new name. Home Assistant shows it after the device
+restarts or the ESPHome integration is reloaded.
+```
+<name> <time> <power> [until <trigger>] [max <time>]; ...
+Soak 8s 10 until +3g max 20s; Ramp-up 3s 10-100; Extraction 10s 100; Cool off 8s 100-60
+```
+- Power is relative. 0 is a pause, 1 is *Minimum pump power* and 100 is full. With a 10 % minimum,
+  25 means 32.5 % raw. A range like `25-100` ramps over the step and then holds.
+- A pause still lets one cycle through every 0.5 s, so the ESP32 can tell the shot is still running.
+- Time 0 is the handover, not the button press.
+- Triggers need the scale and end a step early. `until 3g` waits for that cup weight and skips the
+  step if it's already there. `until +4g` waits for 4 g more during the step. `until 1.5g/s` and
+  `until <1g/s` wait for the flow to rise above or fall below a value; they ignore the first second
+  and must hold for 0.5 s. `max 20s` limits the wait.
+- Without a scale, a step with a trigger simply runs its time.
+- The last step can't have a trigger. It holds until the shot is stopped, so it can leave out its
+  time (`Extraction 100`), unless it's a ramp.
+- The machine's pre-infusion often leaves a few grams in the cup, so `+g` triggers are usually more
+  reliable than absolute weights for the first step.
+
+## Importing a profile
+The import, at the bottom of the web page in the *Recipe syntax* box, turns a profile from another
+project into a recipe. It reads:
+- Decent profiles, as `.tcl` (such as the community profiles on Decent's site) or `.json` (for
+  example from visualizer.coffee);
+- GaggiMate profiles, as `.json` (including the files shared on mybrewfolio.com).
+
+The file is read in the browser and nothing is sent anywhere but the device.
+
+### How to use it
+1. Under *Import a profile*, choose the file. The converted name, recipe and a list of what was
+   changed or left out appear below it.
+2. Leave *Leave out its pre-infusion steps* ticked (the machine runs its own pre-infusion before
+   the handover), or untick it to keep them. Change *Full power* if needed (see below); the
+   recipe updates as you type.
+3. Edit the name (up to 32 characters) and the recipe if you like. A name that another profile
+   already has gets a number added.
+4. Pick a slot in *Save to*. Only Custom 1 to 10 are offered, each with its current name. The
+   first empty one is picked for you, and a slot already in use is replaced (the page says so).
+5. Press *Save and select*. The slot gets the new name and recipe and becomes the selected profile.
+   The profile's graph under *Profile recipe* shows the result.
+
+To rename a slot later, select it and edit *Profile name*. *Restore original* (under its graph)
+empties it again and gives back its Custom name.
+
+### Limitations
+The pump can only be run at a power, with no pressure or flow sensor, so the conversion is
+approximate:
+- Pressure and flow targets become power. *Full power* sets which targets count as 100 (by
+  default 9 bar or 2 ml/s), and lower targets are scaled down in a straight line, so 1 ml/s is 50.
+  The defaults aren't measured: they're typical espresso values, about what a vibratory pump gives
+  at full power through a normal puck. Set them to what your machine does at full power, for
+  example the average flow of your full-power shots in the history. Real flow isn't proportional
+  to power (a tighter puck gives less), so the levels are a rough guide while the shape of the
+  profile carries over. Smooth or linear transitions become ramps.
+- Weight and flow exits become `until` triggers. When a phase has several, only one is kept.
+- Pressure exits, temperatures, pressure and flow limits, and the profile's stop weight are left
+  out, and the import lists them. A step that waited for a pressure runs at most 15 s, and a pause
+  at the very end is dropped. The shot is never stopped automatically.
+- Profiles that differ only in their pre-infusion convert to the same recipe when it's left out.
+- Numbers are dropped from step names, since the recipe would read them as times ("Ramp to 9 bar"
+  becomes "Ramp to bar").
+- Profiles that scan through many flow steps to pick one (such as Decent's adaptive profiles)
+  have too many steps for a recipe (255 characters) and can't be imported.
+- Names longer than 32 characters lose their bracketed parts first, then are cut at a word.
+
+Treat an imported profile as a starting point and adjust it after a shot or two.
+
+## Bluetooth scale (optional)
+Without a scale steps run based on timed settings. The Bookoo Themis Mini is the
+only supported scale at the moment. It connects within a few seconds, with no pairing (must not be also paired to the phone app), and it
+reconnects by itself after sleeping. Put the cup on before pressing the button, since the press
+tares the scale. Other scales use different protocols and would each need their own component,
+following `firmware/components/bookoo_scale/`.
+
+The Bambino has no 3-way valve, so the puck keeps dripping after the pump stops (5 to 8 g is typical). The history waits until the weight has been stable for 5 s, up to 90 s, before logging the
+yield. Bumps during the shot are ignored, and if the weight rises less than 3 g the grams are left
+blank.
+
+## Estimated pressure
+There's no pressure sensor, so *Estimated pressure* is worked out from the scale flow, the pump
+power and the pump's datasheet curve. With pulse-skip modulation each cycle that gets through is a
+full pump stroke, so at 50 % power the pump delivers about half its full-power flow at the current
+pressure. Dividing the flow by the power gives that full-power flow, and the curve turns it into
+bar. For the Bambino's Ulka EP5FM, from the manufacturer's (Ulka / CEME) datasheet:
+
+| Pressure (bar) | 0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 |
+|---|---|---|---|---|---|---|---|---|
+| Flow at full power (ml/min) | 675 | 480 | 380 | 300 | 200 | 120 | 50 | 0 |
+
+So 1.9 g/s (114 ml/min) at 100 % reads about 12 bar, and the same flow at 50 % reads about 9 bar.
+The curve is in the machine file as `pump_model` and `pump_curve`, so another pump only needs its
+own datasheet values; with `pump_curve` empty there's no estimate.
+
+Treat it as a rough guide, not a very accurate pressure reading:
+- It needs the scale, and it only shows while the ESP32 runs the pump, above 30 % power and once a
+  gram is in the cup. Flow and power are averaged over about 2 s.
+- The scale sees what lands in the cup. That only matches what the pump pushes once the flow is
+  steady, so the first seconds of a step and any power change read wrong.
+- Near the top of the curve the flow hardly changes, so a small flow error moves the estimate by
+  a bar or more.
+- Real pumps differ from the datasheet with mains voltage, temperature, scale build-up and wear.
+- It's the pressure at the pump. The puck pressure reading is always a bit lower.
+
+## Troubleshooting
+- If *Shot running* stays on at idle, *Line pulses per second* won't be 0. The leakage pattern has
+  probably changed, for example after fitting a snubber, so re-measure it (see
+  [how the zero-cross pulses work](zero-cross.md)).
+- *Zero-cross logging* writes one `zcdiag` line per second to the log, with pulse counts and widths.
+  Turn it off afterwards.
+- If the machine flashes an error during a profile, raise *Minimum pump power* a few percent.
+- If the extra boxes are missing from the web page, close other tabs showing it and reload. The
+  ESP32 only has a few connections.
