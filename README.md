@@ -65,6 +65,8 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
 - Shots are never stopped automatically. You end the shot, or the machine does
   ([why](#why-shots-arent-stopped-automatically)).
 
+![The device's web page: shot history with shot graphs, profile recipe and settings](docs/web-page.gif)
+
 ## What you need
 | Qty | Part | Notes |
 |---|---|---|
