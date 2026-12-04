@@ -43,7 +43,7 @@ status* explains why.
 level and a ratio rounded to a whole or half, from the parsed steps. A soak (low-power steps before
 the first strong one, weighted by power and trigger wait) and a pump-off bloom point to lighter
 roasts; a peak under about 78 % reads as a turbo shot; a long decline or bloom-and-taper points to
-longer ratios. The weights were fitted so the built-in recipes land where they're meant to, and
+longer ratios. The weights are fitted so the built-in recipes land where they're meant to, and
 `core.yaml` lists the built-ins in that order, darkest first. It's information only and never
 changes a shot. `/profiles.json` carries it per profile (`rec`) for the page's subheading and cards.
 
@@ -91,9 +91,9 @@ filtered out. The history records the weight at the last pump stroke and again o
 settle. The difference is drip, which depends on the basket and is shown for information only.
 
 ## Shot history (`shot_log`)
-The last 100 shots are kept in flash as a small header plus 5 blocks of 20, so a new shot rewrites
-only one block. `/shots.json?offset=0&limit=20` serves them newest first, 20 at a time, because the
-web server builds each response in RAM. POST `/shots/clear` empties the history. Each record keeps the grams added in each stage as text
+The last 20 shots are kept in flash as a small header plus one block of records, and in RAM (about
+250 bytes each, so the count is kept small). `/shots.json?offset=0&limit=20` serves them newest
+first. POST `/shots/clear` empties the history. Each record keeps the grams added in each stage as text
 (`Machine PI:2.1|Soak:2.0|Extraction:28.4`), worked out from the cup weight at every phase change
 and at the last pump stroke, and how each triggered step ended (`Soak +2.0g 6.1s, Peak max 8s`,
 `Hold skipped 5.4g`), which the shot graph shows under its time axis.
@@ -101,7 +101,8 @@ and at the last pump stroke, and how each triggered step ended (`Soak +2.0g 6.1s
 Each slot also has a trace in its own flash entry (`shot_trace_<slot>`, about 700 bytes). It holds
 pump power, scale flow and estimated pressure every 0.5 s for up to 100 s, plus up to 10 phase changes.
 It's recorded in RAM from the button press and saved with the shot. `/shot_trace.json?n=<shot>`
-serves one trace when its history row is clicked. The web server runs in its own task, so the
+serves one trace when its history row is clicked, and `n=live` serves the shot running now (for a
+page opened mid-shot). The web server runs in its own task, so the
 request asks the main loop to read flash and waits for it.
 
 ## Web page and entities
@@ -109,20 +110,21 @@ request asks the main loop to read flash and waits for it.
 box right after it (inside the entity table's shadow DOM, kept in place by a MutationObserver) the selected profile's graph and step table right after the *Profile recipe* row, and a Recipe syntax box at the bottom. The graph is redrawn soon after the page's event stream reports a change to the profile, recipe, minimum or handover.
 On the page, a grid of profile cards (name, recommendation and a small power curve) replaces ESPHome's
 *Shot profile* dropdown, which stays in Home Assistant; the cards take new names from `/profiles.json`,
-so a rename needs no reload. *Manual power* is shown only while Manual is selected. The profile's
+so a rename shows at once. *Manual power* is shown only while Manual is selected. The profile's
 entities (name, recipe, status, recommendation) form their own Profile section after Shot history.
 The page's colours use CSS `light-dark()`, so they follow ESPHome's light/dark toggle.
 It also turns ESPHome's two-column layout (entities beside a half-width log) into one centred
 column with the debug log last, adds the machine name from `/profiles.json` to the page title, and shows the selected profile
 and its recommendation under it in place of ESPHome's "started ... ago" line (that time is the *Uptime* entity instead).
 Requests go one at a time with retries, because the ESP32's web server has few sockets. The live
-chart makes no requests at all, since it listens to the page's own event stream (`window.source`) for
-*Pump power*, *Scale flow*, *Estimated pressure*, *Shot running* and *Shot phase*. Home Assistant
+chart listens to the page's own event stream (`window.source`) for *Pump power*, *Scale flow*,
+*Estimated pressure*, *Shot running* and *Shot phase*. Its only request is
+`/shot_trace.json?n=live` (the trace recorded so far) when the page is opened mid-shot. Home Assistant
 gets the same 25 entities.
 
 To keep that stream prompt, `net_nodelay.h` turns off Nagle's algorithm on the device's TCP sockets
-(checked once a second): with it on, each small event waited for the browser's delayed
-acknowledgement and the page fell seconds behind. Sensors that repeat the same value send it at most
+(checked once a second): with it on, each small event waits for the browser's delayed
+acknowledgement, which limits the page to about 5 events a second. Sensors that repeat the same value send it at most
 once a minute.
 
 | Group | Entities |
@@ -141,6 +143,12 @@ once a minute.
 - Flashing during a shot aborts it, because the reboot drops the gate.
 - REST POSTs to the web server need a `Content-Length` header or they return 411.
 - The ESP32 only sees 2.4 GHz Wi-Fi.
+- After hours of uptime the heap is fragmented: plenty free in total, but no large block. A string
+  grown by appending in a web request needs a block twice its size and aborts the device when there
+  isn't one. Responses are built on the main loop into a buffer reserved at boot (`/profiles.json`),
+  or reserve their full size once (`/shots.json`, `/shot_trace.json`). The `mem` log warns when the
+  largest free block gets small.
+- The shot history is held in RAM (about 250 bytes a shot), which is why it keeps 20.
 
 ## Notes
 Pump pressure and flow aren't linear in power, so a power percentage isn't a pressure (see the

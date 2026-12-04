@@ -1,7 +1,7 @@
 // EspressoVibeFlow: extra boxes on the ESPHome web page (web_server v3, `js_include`):
 //  - Live shot: pump power, scale flow and estimated pressure against shot time, drawn from the
 //    page's own event stream (no extra requests). Placed at the top, above the "Shot" section.
-//  - Shot history: the last 100 shots (/shots.json, 20 per request; shot_log component). Placed right after the
+//  - Shot history: the last 20 shots (/shots.json; shot_log component). Placed right after the
 //    "Shot" section inside ESPHome's entity table (its shadow DOM). Falls back to the end of the
 //    page if that structure ever changes.
 //  - Under Profile recipe (Profile section): the selected profile's graph and step table
@@ -714,7 +714,7 @@
       }).join("<br>");
     };
     var rows = list.map(function (s) {
-      var open = openTrace === s.n;
+      var open = !!openTraces[s.n];
       var td = function (label, v, cls) { return '<td data-l="' + label + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + v + "</td>"; };
       return '<tr class="row' + (open ? " sel" : "") + '" data-n="' + s.n + '" title="Show this shot\'s graph">' +
         td("#", (open ? "▾ " : "▸ ") + s.n, "n") + td("When", fmtT(s.t)) + td("Profile", esc(s.p)) +
@@ -739,7 +739,7 @@
   var shotsOpen = true;
 
   // One shot's graph, loaded from /shot_trace.json when its row is clicked.
-  var openTrace = null, traces = {};
+  var openTraces = {}, traces = {};  // several shots' graphs can be open at once
   function traceHtml(s) {
     var t = traces[s.n];
     if (!t || t === "loading") return '<div class="note">Loading the graph…</div>';
@@ -773,8 +773,9 @@
     return out;
   }
   function toggleTrace(n) {
-    openTrace = openTrace === n ? null : n;
-    if (openTrace !== null && (!traces[n] || traces[n] === "error")) {
+    if (openTraces[n]) delete openTraces[n];
+    else openTraces[n] = true;
+    if (openTraces[n] && (!traces[n] || traces[n] === "error")) {
       traces[n] = "loading";
       getJSON("/shot_trace.json?n=" + n).then(function (t) { traces[n] = t; })
         .catch(function () { traces[n] = "error"; }).then(drawShots);
@@ -786,7 +787,7 @@
       "after the machine's pre-infusion (≈" + fmt(piS, 1) + " s)";
     return '<dl class="ref">' +
       "<dt>Format</dt><dd><code>name time power [until trigger] [max time]; …</code> · the last step may leave out its time</dd>" +
-      "<dt>Power</dt><dd>% of full pump power · <code>0</code> pause · below " + fmt(minp, 0) + " runs at " + fmt(minp, 0) + " (minimum) · <code>25-100</code> ramp, then hold</dd>" +
+      "<dt>Power</dt><dd>% of full pump power · <code>0</code> pause" + (minp > 0 ? " · never below " + fmt(minp, 0) + " (minimum)" : "") + " · <code>25-100</code> ramp, then hold</dd>" +
       "<dt>Until</dt><dd><code>3g</code> cup weight · <code>+4g</code> gained in step · <code>1.5g/s</code> / <code>&lt;1g/s</code> flow · <code>max 20s</code> limit</dd>" +
       "<dt>Timing</dt><dd>Starts " + ho + ". The last step holds until the shot stops. Without a scale, steps run their time.</dd>" +
       "<dt>Edit</dt><dd>Tap a profile's card, then edit <i>Profile recipe</i> in the Profile section.</dd>" +
@@ -987,7 +988,7 @@
       var ref = explain(minp, mode, piS), refh = box.querySelector(".refh");
       if (refh.getAttribute("data-h") !== ref) { refh.innerHTML = ref; refh.setAttribute("data-h", ref); }
       wireImport(box);
-      // A rename needs no reload: the cards and subheading use these names, and ESPHome's own dropdown
+      // A rename shows at once: the cards and subheading use these names, and ESPHome's own dropdown
       // (which keeps the names from page load) is hidden on this page.
       lastProfiles = data.profiles;
       drawPick();
@@ -1081,6 +1082,7 @@
           live.t0 -= shift * 1000;
           ["power", "flow", "bar"].forEach(function (k) { live[k].forEach(function (p) { p[0] += shift; }); });
           live.marks.forEach(function (m) { m[0] += shift; });
+          backfill();
         }
       }
       return;
@@ -1097,6 +1099,21 @@
       return;
     }
     scheduleLive();
+  }
+  // Page opened mid-shot: fill in the shot so far from the device's trace (recorded from the button press).
+  function backfill() {
+    var run = live;
+    getJSON("/shot_trace.json?n=live").then(function (t) {
+      if (!t || t.none || live !== run || !run.running) return;
+      ["power", "flow", "bar"].forEach(function (k) {
+        var cut = run[k].length ? run[k][0][0] : nowS(), before = [];
+        (t[k] || []).forEach(function (v, i) { if (i * t.dt < cut) before.push([i * t.dt, num(v)]); });
+        run[k] = before.concat(run[k]);
+      });
+      var marks = (t.marks || []).filter(function (m) { return m[0] < nowS(); }), last = marks[marks.length - 1];
+      run.marks = marks.concat(run.marks.filter(function (m) { return !last || (m[0] > last[0] && m[1] !== last[1]); }));
+      scheduleLive();
+    }).catch(function () {});
   }
   function scheduleLive() {
     if (liveTimer) return;

@@ -61,8 +61,9 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
 - The firmware detects the machine's own pre-infusion and takes over after it. Steam and hot water
   are recognised and left alone.
 - A live chart on the web page draws pump power, scale flow and
-  [estimated pressure](docs/using.md#estimated-pressure) against shot time.
-- The shot history keeps the last 100 shots with profile, timings, power and grams. Click
+  [estimated pressure](docs/using.md#estimated-pressure) against shot time, from the button press
+  even if the page is opened mid-shot.
+- The shot history keeps the last 20 shots with profile, timings, power and grams. Click
   a shot to see its graph, with each step and what ended it (a weight, a flow or its time limit).
 - *Flush* runs the next shot on Stock profile, then goes back to the profile you had.
 - Each profile shows the roast and ratio its recipe suits, for example `medium 1:2 18g/36g`.

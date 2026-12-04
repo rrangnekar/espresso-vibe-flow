@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -15,12 +16,14 @@ namespace esphome {
 namespace shot_log {
 
 static const char *const SL_TAG = "shot_log";
-static const uint8_t SHOT_LOG_SIZE = 100;  // shots kept
+static const uint8_t SHOT_LOG_SIZE = 20;   // shots kept (each record also stays in RAM)
 static const uint8_t BLOCK = 20;           // records per flash block (a save rewrites one block)
 static const uint8_t BLOCKS = SHOT_LOG_SIZE / BLOCK;
 static const uint16_t NONE16 = 0xFFFF;
 static const uint8_t NONE8 = 0xFF;
 static const uint16_t TRACE_MAX = 200;   // trace samples per shot, every TRACE_DS
+static const uint32_t LIVE_N = 0xFFFFFFFFu;  // /shot_trace.json?n=live: the shot running now
+static const size_t TRACE_JSON_RESERVE = 400 + 3 * 6 * TRACE_MAX;  // /shot_trace.json at its longest
 static const uint8_t TRACE_DS = 5;       // 0.5 s per sample, so 100 s per shot
 static const uint8_t TRACE_MARKS = 10;   // phase changes kept per shot
 
@@ -66,7 +69,7 @@ struct ShotTrace {
 /// Ring buffer of the last SHOT_LOG_SIZE shots, saved to flash after each shot: a small header plus
 /// BLOCKS blocks of BLOCK records, so a new shot rewrites only the header and one block.
 /// Web: GET /shots.json?offset=0&limit=20 (newest first, paged: responses are built in RAM),
-/// POST /shots/clear.
+/// GET /shot_trace.json?n=<shot> (or n=live: the shot running now), POST /shots/clear.
 class ShotLog : public AsyncWebHandler, public Component {
  public:
   explicit ShotLog(web_server_base::WebServerBase *base) : base_(base) {}
@@ -100,7 +103,12 @@ class ShotLog : public AsyncWebHandler, public Component {
     if (want == 0 || this->ready_.load())
       return;
     this->served_.number = 0;
-    if (this->tracing_ == false && this->tr_.number == want) {
+    if (want == LIVE_N) {
+      if (this->tracing_) {  // the shot running now, so far (for a page opened mid-shot)
+        this->served_ = this->tr_;
+        this->served_.number = LIVE_N;
+      }
+    } else if (this->tracing_ == false && this->tr_.number == want) {
       this->served_ = this->tr_;  // the newest shot is still in RAM
     } else {
       for (uint8_t k = 0; k < this->hdr_.count; k++) {
@@ -301,7 +309,8 @@ class ShotLog : public AsyncWebHandler, public Component {
   }
   // Runs in the web server's task: ask the main loop for the trace and wait for it (max 2 s).
   void send_trace_(AsyncWebServerRequest *request) {
-    const uint32_t n = (uint32_t) strtoul(request->arg("n").c_str(), nullptr, 10);
+    const std::string arg = request->arg("n");
+    const uint32_t n = arg == "live" ? LIVE_N : (uint32_t) strtoul(arg.c_str(), nullptr, 10);
     if (n == 0) {
       request->send(400, "application/json", "{\"error\":\"n missing\"}");
       return;
@@ -312,7 +321,9 @@ class ShotLog : public AsyncWebHandler, public Component {
     this->want_n_.store(n);
     for (int i = 0; i < 200 && !this->ready_.load(); i++)
       delay(10);
-    std::string o = "{\"n\":" + std::to_string(n);
+    std::string o;
+    o.reserve(TRACE_JSON_RESERVE);  // one allocation: growing the string needs a free block twice its size
+    o += "{\"n\":" + std::to_string(n);
     if (!this->ready_.load() || this->served_.number != n) {
       o += ",\"none\":true}";
     } else {
@@ -359,7 +370,10 @@ class ShotLog : public AsyncWebHandler, public Component {
     o += '"';
   }
   std::string to_json_(unsigned offset, unsigned limit) const {
-    std::string o = "{\"total\":" + std::to_string(this->hdr_.total) + ",\"count\":" +
+    std::string o;
+    const unsigned count = this->hdr_.count, rows = offset < count ? std::min(limit, count - offset) : 0;
+    o.reserve(160 + 400 * rows);  // one allocation (see send_trace_)
+    o += "{\"total\":" + std::to_string(this->hdr_.total) + ",\"count\":" +
                     std::to_string(this->hdr_.count) + ",\"max\":" + std::to_string(SHOT_LOG_SIZE) +
                     ",\"offset\":" + std::to_string(offset) + ",\"shots\":[";
     for (unsigned k = offset; k < this->hdr_.count && k < offset + limit; k++) {

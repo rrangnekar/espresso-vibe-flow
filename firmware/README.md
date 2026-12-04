@@ -23,7 +23,7 @@ of `core.yaml`.
 |---|---|
 | `components/psm_pump/` | The pump driver, with pulse-skip modulation and zero-cross detection by pulse width. `pump_curve.h` turns flow into estimated pressure |
 | `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
-| `components/shot_log/` | Shot history and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` |
+| `components/shot_log/` | Shot history (last 20 shots) and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` (`n=live` for the shot running now) |
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
 | `web/profiles.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
 | `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |

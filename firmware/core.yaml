@@ -701,7 +701,7 @@ sensor:
 # Control loop
 # ---------------------------------------------------------------------------
 interval:
-  # New web connections (the page's event stream) send small packets at once instead of ~5/s.
+  # Web connections (the page's event stream) send each small packet at once (see net_nodelay.h).
   - interval: 1s
     then:
       - lambda: "tcp_nodelay_all();"
@@ -725,6 +725,14 @@ interval:
             warned_at = lowest > 2048 ? lowest - 2048 : 0;
             ESP_LOGW("mem", "free memory got low: lowest %u bytes, largest block %u",
                      (unsigned) lowest, (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+          }
+          // Fragmentation: plenty free in total but no large block left (big allocations then fail).
+          static uint32_t block_warned_at = 8192;
+          const uint32_t block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+          if (block < block_warned_at) {
+            block_warned_at = block > 1024 ? block - 1024 : 0;
+            ESP_LOGW("mem", "largest free block got small: %u bytes (heap free %u)", (unsigned) block,
+                     (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
           }
           static uint32_t down_since = 0;
           if (wifi::global_wifi_component->is_connected()) {

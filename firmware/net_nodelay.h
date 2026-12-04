@@ -1,8 +1,8 @@
 #pragma once
 // Turn off Nagle's algorithm on the device's open TCP sockets (web page event stream and requests).
 // The web server sends each state change as its own small packet; with Nagle on, each one waits for
-// the previous one's acknowledgement, which the browser delays by ~0.2 s, so the page got only
-// ~5 events/s and fell seconds behind after a profile change. Called once a second from core.yaml.
+// the previous one's acknowledgement, which the browser delays by ~0.2 s, which limits the page to
+// ~5 events/s. Called once a second from core.yaml.
 #include "lwip/sockets.h"
 
 inline void tcp_nodelay_all() {

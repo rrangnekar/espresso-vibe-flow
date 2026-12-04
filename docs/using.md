@@ -60,9 +60,10 @@ A few that need explaining:
 
 **Live shot** draws pump power, scale flow and estimated pressure against the time since the button
 press, with the machine's pre-infusion shaded and a dashed line at each step. It builds up while the
-page is open and keeps the last shot until the next one starts.
+page is open (a page opened mid-shot fills in the shot so far) and keeps the last shot until the
+next one starts.
 
-**Shot history** keeps the last 100 shots. Each row shows the time, profile, duration, the machine's
+**Shot history** keeps the last 20 shots. Each row shows the time, profile, duration, the machine's
 pre-infusion time, the weight at handover, the yield and the grams added in each stage (up to the last pump stroke).
 Click a row to see that shot's graph, with power, flow and estimated
 pressure every 0.5 s for up to 100 s. A dashed line marks each step change. Under the time axis are the step
@@ -195,3 +196,6 @@ Treat it as a rough guide, not a very accurate pressure reading:
 - If the machine flashes an error during a profile, raise *Minimum pump power* a few percent.
 - If the extra boxes are missing from the web page, close other tabs showing it and reload. The
   ESP32 only has a few connections.
+- If the live chart stops updating during a shot, reload the page: it fills in the shot so far.
+- If the device restarts by itself, check the log: a crash is reported at the next start, and
+  `mem` warnings show when free memory ran low.

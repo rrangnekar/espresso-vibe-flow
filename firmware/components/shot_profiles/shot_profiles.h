@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -253,9 +254,10 @@ class ShotProfileSelect : public select::Select, public Component {
     return this->steps_[*idx].front().start;
   }
 
-  /// All profiles as JSON, for the web page's profile cards (served at /profiles.json).
-  std::string to_json() const {
-    std::string o = "{\"machine\":";
+  /// All profiles as JSON, for the web page (served at /profiles.json), written into o (cleared first).
+  void to_json(std::string &o) const {
+    o.clear();
+    o += "{\"machine\":";
     json_str_(o, this->machine_name_);
     char pi[32];
     snprintf(pi, sizeof(pi), ",\"machine_pi\":%.1f", this->machine_pi_s_);
@@ -317,7 +319,6 @@ class ShotProfileSelect : public select::Select, public Component {
       o += "]}";
     }
     o += "]}";
-    return o;
   }
 
  protected:
@@ -482,19 +483,41 @@ class ProfilesHandler : public AsyncWebHandler, public Component {
     char url_buf[AsyncWebServerRequest::URL_BUF_SIZE];
     return request->url_to(url_buf) == "/profiles.json";
   }
+  // Runs in the web server's task. The main loop writes the JSON (so it never reads the profiles while
+  // they change) into a buffer reserved at boot, while the heap is still in one piece: after hours of
+  // uptime there may be no large free block left, and growing a fresh string there aborts the device.
   void handleRequest(AsyncWebServerRequest *request) override {
-    const std::string body = this->select_->to_json();
-    request->send(200, "application/json", body.c_str());
+    while (this->want_.load())  // one request at a time
+      delay(10);
+    this->ready_.store(false);
+    this->want_.store(true);
+    for (int i = 0; i < 200 && !this->ready_.load(); i++)
+      delay(10);
+    if (this->ready_.load())
+      request->send(200, "application/json", this->json_.c_str());
+    else
+      request->send(503, "application/json", "{\"error\":\"busy\"}");
+    this->want_.store(false);
   }
   void setup() override {
+    this->json_.reserve(JSON_RESERVE);
     this->base_->init();
     this->base_->add_handler(this);
+  }
+  void loop() override {
+    if (this->want_.load() && !this->ready_.load()) {
+      this->select_->to_json(this->json_);
+      this->ready_.store(true);
+    }
   }
   float get_setup_priority() const override { return setup_priority::WIFI - 1.0f; }
 
  protected:
+  static constexpr size_t JSON_RESERVE = 6144;  // /profiles.json is ~4.5 KB with every profile in use
   web_server_base::WebServerBase *base_;
   ShotProfileSelect *select_;
+  std::string json_;
+  std::atomic<bool> want_{false}, ready_{false};
 };
 
 }  // namespace shot_profiles
