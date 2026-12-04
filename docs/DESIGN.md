@@ -39,6 +39,19 @@ its default name, so a rename keeps everything. Names live in fixed buffers that
 options point at, and a rename replaces the option list. Invalid recipes aren't saved, and *Profile
 status* explains why.
 
+`profile_recommend.h` (plain C++, checked by `tests/parser_test.cpp`) gives *Recommendation*: a roast
+level and a ratio rounded to a whole or half, from the parsed steps. A soak (low-power steps before
+the first strong one, weighted by power and trigger wait) and a pump-off bloom point to lighter
+roasts; a peak under about 78 % reads as a turbo shot; a long decline or bloom-and-taper points to
+longer ratios. The weights were fitted so the built-in recipes land where they're meant to, and
+`core.yaml` lists the built-ins in that order, darkest first. It's information only and never
+changes a shot. `/profiles.json` carries it per profile (`rec`) for the page's subheading and cards.
+
+*Flush* stores the selected profile in a restored global (`flush_prev`) and selects
+`flush_profile` (Stock profile). When that shot ends, its trace is dropped instead of logged and
+the stored profile is selected again; picking a profile by hand in between cancels the return.
+`/profiles.json` reports the pending return (`flush_to`) for the subheading.
+
 The import (`web/profiles.js`, between the converter markers, tested by `tests/convert_test.js`)
 reads Decent (JSON, or the older Tcl list format) and GaggiMate JSON in the browser and turns it
 into a recipe. Pressure targets map to
@@ -46,8 +59,8 @@ power linearly up to 9 bar and flow targets up to 2 ml/s; weight and flow exits 
 everything else is dropped and listed. Saving selects the slot and sets its name and recipe through
 the usual entities.
 
-`profile_runner.h` runs a copy of the profile from the handover. Power 0 is a pause, and 1 to 100
-maps onto *Minimum pump power* to 100 %. Triggers only move to the next step:
+`profile_runner.h` runs a copy of the profile from the handover. Power is % of full pump power: 0 is a pause
+and 100 is full. *Minimum pump power* doesn't let any recipe drop the power below it. Triggers only move to the next step:
 
 - `until 3g` waits for a cup weight measured from the press, and the step is skipped if that weight
   is already there.
@@ -82,7 +95,8 @@ The last 100 shots are kept in flash as a small header plus 5 blocks of 20, so a
 only one block. `/shots.json?offset=0&limit=20` serves them newest first, 20 at a time, because the
 web server builds each response in RAM. POST `/shots/clear` empties the history. Each record keeps the grams added in each stage as text
 (`Machine PI:2.1|Soak:2.0|Extraction:28.4`), worked out from the cup weight at every phase change
-and at the last pump stroke.
+and at the last pump stroke, and how each triggered step ended (`Soak +2.0g 6.1s, Peak max 8s`,
+`Hold skipped 5.4g`), which the shot graph shows under its time axis.
 
 Each slot also has a trace in its own flash entry (`shot_trace_<slot>`, about 700 bytes). It holds
 pump power, scale flow and estimated pressure every 0.5 s for up to 100 s, plus up to 10 phase changes.
@@ -93,17 +107,27 @@ request asks the main loop to read flash and waits for it.
 ## Web page and entities
 `web/profiles.js` puts the Live shot chart just above ESPHome's Shot section and the Shot history
 box right after it (inside the entity table's shadow DOM, kept in place by a MutationObserver) the selected profile's graph and step table right after the *Profile recipe* row, and a Recipe syntax box at the bottom. The graph is redrawn soon after the page's event stream reports a change to the profile, recipe, minimum or handover.
+On the page, a grid of profile cards (name, recommendation and a small power curve) replaces ESPHome's
+*Shot profile* dropdown, which stays in Home Assistant; the cards take new names from `/profiles.json`,
+so a rename needs no reload. *Manual power* is shown only while Manual is selected. The profile's
+entities (name, recipe, status, recommendation) form their own Profile section after Shot history.
+The page's colours use CSS `light-dark()`, so they follow ESPHome's light/dark toggle.
 It also turns ESPHome's two-column layout (entities beside a half-width log) into one centred
 column with the debug log last, adds the machine name from `/profiles.json` to the page title, and shows the selected profile
-under it in place of ESPHome's "started ... ago" line (that time is the *Uptime* entity instead).
+and its recommendation under it in place of ESPHome's "started ... ago" line (that time is the *Uptime* entity instead).
 Requests go one at a time with retries, because the ESP32's web server has few sockets. The live
 chart makes no requests at all, since it listens to the page's own event stream (`window.source`) for
 *Pump power*, *Scale flow*, *Estimated pressure*, *Shot running* and *Shot phase*. Home Assistant
-gets the same 23 entities.
+gets the same 25 entities.
+
+To keep that stream prompt, `net_nodelay.h` turns off Nagle's algorithm on the device's TCP sockets
+(checked once a second): with it on, each small event waited for the browser's delayed
+acknowledgement and the page fell seconds behind. Sensors that repeat the same value send it at most
+once a minute.
 
 | Group | Entities |
 |---|---|
-| Everyday | Shot profile, Manual power, Profile name, Profile recipe |
+| Everyday | Flush, Shot profile, Manual power, Profile name, Profile recipe, Recommendation |
 | During a shot | Shot running, Shot phase, Shot time, Pump power, Estimated pressure |
 | Settings | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Profile status, Zero-cross logging, Uptime |

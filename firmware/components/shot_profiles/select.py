@@ -11,6 +11,8 @@ CONF_PROFILES = "profiles"
 CONF_NAME = "name"
 CONF_RECIPE = "recipe"
 CONF_STATUS = "status"
+CONF_RECOMMENDATION = "recommendation"
+CONF_DOSE = "dose"
 CONF_MANUAL_OPTION = "manual_option"
 CONF_HANDLER_ID = "profiles_handler_id"
 CONF_MACHINE = "machine"
@@ -189,6 +191,10 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_PROFILE_NAME): text.text_schema(ProfileNameText, mode="TEXT"),
             # OK / exact error for the selected profile's recipe.
             cv.Optional(CONF_STATUS): text_sensor.text_sensor_schema(),
+            # Roast and ratio the selected recipe suits, e.g. "medium 1:2 18g/36g" (information only).
+            cv.Optional(CONF_RECOMMENDATION): text_sensor.text_sensor_schema().extend(
+                {cv.Optional(CONF_DOSE, default=18.0): cv.float_range(min=1, max=50)}
+            ),
             # The espresso machine, for the web page's labels and graphs.
             cv.Optional(CONF_MACHINE, default={}): cv.Schema(
                 {
@@ -235,6 +241,9 @@ async def to_code(config):
     if CONF_STATUS in config:
         st = await text_sensor.new_text_sensor(config[CONF_STATUS])
         cg.add(var.set_status_sensor(st))
+    if CONF_RECOMMENDATION in config:
+        rs = await text_sensor.new_text_sensor(config[CONF_RECOMMENDATION])
+        cg.add(var.set_recommendation(rs, config[CONF_RECOMMENDATION][CONF_DOSE]))
     cg.add(var.set_initial_index(names.index(config[CONF_INITIAL_OPTION])))
     cg.add(var.set_restore(config[CONF_RESTORE_VALUE]))
     m = config[CONF_MACHINE]

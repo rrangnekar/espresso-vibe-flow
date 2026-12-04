@@ -40,7 +40,7 @@ substitutions:
   shot_restart_lockout_ms: "3000"  # ignore a new pump call this soon after a shot ends
 
   # ---- Pump ---------------------------------------------------------------------------
-  default_min_pump_power: "10"     # % raw: calibrate (Manual mode with minimum 0, with a puck)
+  default_min_pump_power: "10"     # % of full power: calibrate (Manual mode, with a puck)
   # Pump curve for Estimated pressure, from the pump's datasheet: "bar:ml/min" pairs at full
   # power, in rising pressure. Leave both "" if you don't know the pump (no estimate then).
   # Examples: Ulka EP5FM "0:510,2:435,4:365,6:295,8:225,10:150,12:50,13.3:0"

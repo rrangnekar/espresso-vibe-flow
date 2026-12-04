@@ -18,17 +18,31 @@ This page uses the Breville Bambino as the example. Building and installing are 
 
 ## The web page and Home Assistant
 The web page (`http://bambino-pump.local`) shows, from top to bottom, Live shot, Shot, Shot history,
-Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
-selected shot profile's name under it. Home Assistant gets the same 23 entities. Every change
+Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
+selected shot profile's name and its recommendation under it. Home Assistant gets the same 25 entities. Every change
 is saved to flash within 5 s.
 
 | Group | Entities |
 |---|---|
-| Shot | Shot profile, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure |
-| Configuration | Profile name, Profile recipe, Profile status, Manual power, Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
+| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure |
+| Profile | Profile name, Profile recipe (with the selected profile's graph), Profile status, Recommendation |
+| Configuration | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Zero-cross logging, Scale battery, Uptime |
 
 A few that need explaining:
+- *Shot profile* is a grid of cards on the web page: one per built-in profile, one per Custom slot
+  you've filled in or renamed, a "+ New custom" card that picks a blank slot, and Manual. Each card
+  shows the recommendation and a small power curve; tap one to select it, and the selected card is
+  filled in. Home Assistant shows the same entity as a dropdown.
+- *Manual power* appears on the web page only while Manual is selected.
+- *Flush* runs the next shot on Stock profile, for flushing the group, then switches back to the
+  profile that was selected before. The subheading shows it while it waits, for example
+  "Stock profile (flush, then Blooming)". The flush shot isn't saved in Shot history. Steam and hot
+  water don't count as that shot. Picking another profile by hand in between cancels the switch back.
+- *Recommendation* is the roast and ratio the selected recipe suits, with the output for an 18 g
+  dose, for example `medium 1:2 18g/36g`. It's worked out from the recipe's shape (a soak or bloom,
+  the peak power, how far it declines, how long it runs), so it follows edits and works for Custom
+  and imported recipes too. It's a starting point, not a measurement.
 - *Shot phase* is Idle, Machine pre-infusion, Steam, Hot water, Manual or the name of the current step.
 - *Pump power* is the raw share of mains cycles reaching the pump. It reads 100 while the machine is
   in charge.
@@ -36,7 +50,10 @@ A few that need explaining:
   the first stroke, and then steam and hot water aren't protected.
 - *Handover time* is how long full power must be steady in Auto-detect, or the delay after the press
   in Fixed time.
-- *Minimum pump power* is calibrated once with a puck (see
+- *Reset settings* puts the Configuration section (handover, handover time, minimum pump power,
+  shot end delay) back to its defaults. Profiles, recipes, names and Manual power are kept.
+- *Minimum pump power* doesn't let any recipe drop the power below it; 0 is still a pause. *Manual
+  power* isn't limited by it. Calibrate it once with a puck (see
   [Testing and first setup](../README.md#testing-and-first-setup)).
 - *Line pulses per second* is 0 at idle, about 120 during the Bambino's pre-infusion and about 60
   at full power.
@@ -46,28 +63,33 @@ press, with the machine's pre-infusion shaded and a dashed line at each step. It
 page is open and keeps the last shot until the next one starts.
 
 **Shot history** keeps the last 100 shots. Each row shows the time, profile, duration, the machine's
-pre-infusion time, the weight at handover, the yield, the grams added in each stage (up to the last pump stroke) and
-which steps ended on a trigger. Click a row to see that shot's graph, with power, flow and estimated
-pressure every 0.5 s for up to 100 s. Times come from SNTP.
+pre-infusion time, the weight at handover, the yield and the grams added in each stage (up to the last pump stroke).
+Click a row to see that shot's graph, with power, flow and estimated
+pressure every 0.5 s for up to 100 s. A dashed line marks each step change. Under the time axis are the step
+names and, below them, what ended the step before each line: the weight or flow its trigger reached
+(`+3.0g`, `2.0g/s`), `max 8s` if the trigger wasn't met in time, or `skipped`. Times come from SNTP.
 
-Under *Profile recipe* in Configuration, a graph shows the selected profile's power against time, with its steps. It updates when you pick another profile or edit the recipe. **Recipe syntax**, at the bottom, is a short reminder of how recipes are written.
+Under *Profile recipe* in the Profile section, a graph shows the selected profile's power against time. The step names are under the time axis,
+with each step's trigger at the line where it would hand over. It updates when you pick another profile or edit the recipe. **Recipe syntax**, at the bottom, is a short reminder of how recipes are written.
 
 ## Shot profiles
-Every profile is a one-line recipe. Select it in *Shot profile* and edit *Profile recipe*. The change
+Every profile is a one-line recipe. Tap its card (in Home Assistant, pick it in *Shot profile*) and edit *Profile recipe*. The change
 is saved straight away, with no re-flash, and *Profile status* shows an error if the recipe doesn't
 parse. *Profile name* renames the selected profile; leave it empty to go back to the original name.
-An edited or renamed profile has a *Restore original* button next to its graph, which puts back its
-built-in name and recipe. *Reset settings* restores every name, recipe and setting. There are nine
-built-in profiles, ten Custom slots and Manual.
+An edited or renamed built-in profile has a *Restore original* button next to its graph, which puts
+back its built-in name and recipe. A filled-in Custom slot has *Clear slot* instead (tap twice): it
+empties the slot, gives back its Custom name and takes its card off the grid. There are nine
+built-in profiles, listed from the darkest roast they suit to the lightest, then ten Custom slots
+and Manual.
 
-After a rename, the web page reloads to show the new name. Home Assistant shows it after the device
+After a rename, the web page shows the new name at once. Home Assistant shows it after the device
 restarts or the ESPHome integration is reloaded.
 ```
 <name> <time> <power> [until <trigger>] [max <time>]; ...
 Soak 8s 10 until +3g max 20s; Ramp-up 3s 10-100; Extraction 10s 100; Cool off 8s 100-60
 ```
-- Power is relative. 0 is a pause, 1 is *Minimum pump power* and 100 is full. With a 10 % minimum,
-  25 means 32.5 % raw. A range like `25-100` ramps over the step and then holds.
+- Power is % of full pump power: 25 means 25 %. 0 is a pause. *Minimum pump power* doesn't let
+  any recipe drop the power below it. A range like `25-100` ramps over the step and then holds.
 - A pause still lets one cycle through every 0.5 s, so the ESP32 can tell the shot is still running.
 - Time 0 is the handover, not the button press.
 - Triggers need the scale and end a step early. `until 3g` waits for that cup weight and skips the
@@ -102,7 +124,7 @@ The file is read in the browser and nothing is sent anywhere but the device.
 5. Press *Save and select*. The slot gets the new name and recipe and becomes the selected profile.
    The profile's graph under *Profile recipe* shows the result.
 
-To rename a slot later, select it and edit *Profile name*. *Restore original* (under its graph)
+To rename a slot later, select it and edit *Profile name*. *Clear slot* (under its graph, tap twice)
 empties it again and gives back its Custom name.
 
 ### Limitations

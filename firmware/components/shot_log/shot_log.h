@@ -36,7 +36,7 @@ struct ShotRecord {
   uint8_t min_power;     // Minimum pump power setting at the time, %
   char profile[24];
   char stages[112];      // grams per stage, e.g. "Machine PI:2.1|Soak:2.0|Extraction:28.4"
-  char triggers[96];     // steps that ended on a trigger / were skipped / hit max, e.g. "Soak 3.2g 6.1s"
+  char triggers[96];     // how steps ended, e.g. "Soak 3.2g 6.1s, Peak max 12s" (labels on the shot's graph)
 };
 
 struct ShotLogHeader {
@@ -154,6 +154,13 @@ class ShotLog : public AsyncWebHandler, public Component {
     this->close_stage_(w);
     this->stage_ = strcmp(name, "Machine pre-infusion") == 0 ? "Machine PI" : std::string(name).substr(0, 20);
     this->stage_w0_ = std::isnan(w) && this->stages_.empty() ? 0.0f : w;  // tared at the press
+  }
+
+  /// Drop the shot being traced without logging it (a flush).
+  void trace_discard() {
+    this->tracing_ = false;
+    this->stages_.clear();
+    this->stage_.clear();
   }
 
   /// Add a finished shot. NaN = unknown for pi_s, avg_power and the grams.

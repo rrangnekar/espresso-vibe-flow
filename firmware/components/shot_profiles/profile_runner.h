@@ -29,7 +29,7 @@ class ProfileRunner {
   }
 
   /// t: seconds since the ESP32 took over. weight: net cup grams, flow: g/s (NAN = no scale).
-  /// Returns relative power 0..100 (100 for an empty profile).
+  /// Returns pump power, % of full 0..100 (100 for an empty profile).
   float update(float t, float weight, float flow) {
     if (this->steps_.empty())
       return 100.0f;

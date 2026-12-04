@@ -4,8 +4,8 @@
 //  - Shot history: the last 100 shots (/shots.json, 20 per request; shot_log component). Placed right after the
 //    "Shot" section inside ESPHome's entity table (its shadow DOM). Falls back to the end of the
 //    page if that structure ever changes.
-//  - Under Profile recipe (Configuration): the selected profile's graph and step table
-//    (RAW pump power vs time from the button press; /profiles.json + a few entity states)
+//  - Under Profile recipe (Profile section): the selected profile's graph and step table
+//    (pump power vs time from the button press; /profiles.json + a few entity states)
 //  - Recipe syntax (end of the page): how recipes are written
 (function () {
   "use strict";
@@ -257,6 +257,8 @@
   var HOLD_S = 8;        // how much of the "last step holds" tail to draw
   var PROJECT = "EspressoVibeFlow";
   var ACTIVE = "";  // the selected profile's name (/profiles.json, then the page's event stream)
+  var REC = "";     // its recommendation, e.g. "medium 1:2 18g/36g" (same sources)
+  var FLUSH = "";   // a pending Flush goes back to this profile after the next shot (/profiles.json)
   var MACHINE = "Machine";  // espresso machine name, from /profiles.json (YAML: machine_name)
 
   // Same styles for both boxes: added to the page and to ESPHome's entity-table shadow root.
@@ -264,9 +266,11 @@
   function cssText() {
     var b = "." + BOX;
     return (
-      b + "{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e3e3e8;--card:#fafafa;--acc:#2a6fdb;--pi:#f3efe6;--hold:#eaf0fa;" +
+      // light-dark() follows the page's color-scheme, which ESPHome's light/dark toggle sets (not only the OS's).
+      b + "{--bg:light-dark(#fff,#1c1c1e);--fg:light-dark(#1d1d1f,#f2f2f7);--mut:light-dark(#6e6e73,#98989d);" +
+      "--line:light-dark(#e3e3e8,#38383a);--card:light-dark(#fafafa,#242426);--acc:light-dark(#2a6fdb,#6ea0ff);" +
+      "--pi:light-dark(#f3efe6,#2f2c26);--hold:light-dark(#eaf0fa,#232c3d);" +
       "font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--fg);max-width:1100px;margin:24px auto;padding:0 12px;font-size:13px}" +
-      "@media (prefers-color-scheme:dark){" + b + "{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#98989d;--line:#38383a;--card:#242426;--acc:#6ea0ff;--pi:#2f2c26;--hold:#232c3d}}" +
       b + " details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}" +
       b + " summary{cursor:pointer;font-weight:600;font-size:15px;display:flex;align-items:baseline;gap:8px;list-style:none}" +
       b + " summary::-webkit-details-marker{display:none}" +
@@ -295,6 +299,7 @@
       b + " td.n," + b + " th.n{text-align:right;font-variant-numeric:tabular-nums}" +
       b + " svg{width:100%;height:auto;display:block;margin-top:6px}" +
       b + " svg text{fill:var(--mut);font-size:9px}" +
+
       b + " .hist td{overflow-wrap:break-word}" + b + " .hist th," + b + " .hist td.n{white-space:nowrap}" +
       "@media (max-width:700px){" + b + " .hist table," + b + " .hist tbody{display:block;width:100%}" +
       b + " .hist tr:first-child{display:none}" + b + " .hist tr.trace{display:block}" +
@@ -322,7 +327,18 @@
       "textarea.bp-recipe{box-sizing:border-box;width:100%;min-width:0;min-height:9em;resize:vertical;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;" +
       "padding:6px 8px;border-radius:6px;border:1px solid #7f7f7f55;background:transparent;color:inherit}" +
       "#" + SHOTS_ID + ",#" + LIVE_ID + "{margin:8px 0;padding:0;max-width:none}" +
-      "#bp-sel{margin:0;padding:4px 12px 12px;max-width:none}#bp-sel:empty{display:none}#bp-sel svg text{font-size:11px}");
+      "#bp-sel{margin:0;padding:4px 12px 12px;max-width:none}#bp-sel:empty{display:none}#bp-sel svg text{font-size:11px}" +
+      "#bp-pick{margin:0;padding:6px 12px 12px;max-width:none}#bp-pick:empty{display:none}" +
+      b + " .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}" +
+      b + " .pick{position:relative;text-align:left;font:inherit;text-transform:none;letter-spacing:normal;color:var(--fg);background:var(--card);border:1px solid var(--line);" +
+      "border-radius:10px;padding:8px 10px 6px;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0}" +
+      b + " .pick:hover{border-color:var(--acc)}" +
+      b + " .pick .pn{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:4px}" +
+      b + " .pick .pr{font-size:11px;line-height:1.3;color:var(--mut)}" +
+      b + " .pick svg{margin-top:4px;height:26px}" +
+      b + " .pick.on{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}" +
+      b + " .pick.on .pr{color:#ffffffcc}" +
+      b + " .pick.wait{opacity:.6}");
   }
   function css() {
     var s = document.createElement("style");
@@ -354,8 +370,42 @@
   }
   function fmt(x, d) { return (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toString(); }
 
-  // Relative profile power (0 off, 1..100) -> raw pump power, as the firmware does.
-  function raw(p, minp) { return p > 0 ? minp + (100 - minp) * Math.min(p, 100) / 100 : 0; }
+  // Recipe power is % of full pump power (0 off), never below Minimum pump power, as in the firmware.
+  function raw(p, minp) { return p > 0 ? Math.max(minp, Math.min(p, 100)) : 0; }
+
+  // Step labels under a graph's time axis: a row of step names, then a row of triggers (what ends the step
+  // before each line), each label to the right of its dashed line. A label that would run into the one before
+  // it drops to the next row. Below the axis, a line is left out where a label covers it.
+  // items: [{x, name, why}], top: graph top, axis: y of the time axis, y0: where the labels start,
+  // cw: width of a character, lh: row height. Returns the SVG and the y where the labels end.
+  function stepLabels(items, top, axis, y0, cw, lh) {
+    var rows = { name: [], why: [] }, nRows = { name: 0, why: 0 }, labs = [];
+    items.forEach(function (it) {
+      ["name", "why"].forEach(function (k) {
+        if (!it[k]) return;
+        var ends = rows[k], r = 0, w = cw * it[k].length + 6;
+        while (r < 3 && ends[r] !== undefined && it.x < ends[r]) r++;
+        ends[r] = it.x + w;
+        nRows[k] = Math.max(nRows[k], r + 1);
+        labs.push({ k: k, r: r, x: it.x, end: it.x + w, text: it[k] });
+      });
+    });
+    var yWhy = y0 + lh * nRows.name, bottom = yWhy + lh * nRows.why;
+    var band = function (l) { return (l.k === "name" ? y0 : yWhy) + lh * l.r; };
+    var dash = 'style="stroke:var(--mut);stroke-dasharray:3 3;opacity:.6"', o = "";
+    items.forEach(function (it) {
+      o += '<line x1="' + it.x + '" x2="' + it.x + '" y1="' + top + '" y2="' + axis + '" ' + dash + "/>";
+      for (var y = y0; y < bottom; y += lh) {  // one segment per label row, unless a label covers it
+        var hit = labs.some(function (l) { return band(l) === y && l.x < it.x - 1 && l.end > it.x; });
+        if (!hit) o += '<line x1="' + it.x + '" x2="' + it.x + '" y1="' + y + '" y2="' + (y + lh) + '" ' + dash + "/>";
+      }
+    });
+    labs.forEach(function (l) {
+      o += '<text x="' + (l.x + 3) + '" y="' + (band(l) + lh - 3) + '"' + (l.k === "why" ? ' style="fill:var(--acc)"' : "") + ">" +
+        esc(l.text) + "</text>";
+    });
+    return { svg: o, bottom: bottom };
+  }
 
   // W: drawing width in px (the graph is drawn at its real width so the text keeps its size).
   function graph(steps, minp, piS, W) {
@@ -367,7 +417,7 @@
     var x = function (t) { return L + (W - L - R) * t / tEnd; };
     var y = function (v) { return T + (H - T - B) * (1 - v / 100); };
     var out = [];
-    out.push('<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Raw pump power over time">');
+    out.push('<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Pump power over time">');
     // axes + grid
     [0, 25, 50, 75, 100].forEach(function (v) {
       out.push('<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)" stroke-width="1"/>');
@@ -385,11 +435,11 @@
     out.push('<rect x="' + x(total) + '" y="' + T + '" width="' + (x(tEnd) - x(total)) + '" height="' + (H - T - B) + '" fill="var(--hold)"/>');
     out.push('<text x="' + ((x(total) + x(tEnd)) / 2) + '" y="' + (T + 12) + '" text-anchor="middle">hold</text>');
     // power curve
-    var pts = [], t0 = piS;
+    var pts = [], t0 = piS, items = [];
     for (i = 0; i < steps.length; i++) {
       var s = steps[i];
-      if (i > 0) out.push('<line x1="' + x(t0) + '" x2="' + x(t0) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-dasharray="2 2"/>');
-      if (s.u) out.push('<text x="' + (x(t0) + 2) + '" y="' + (T + 24) + '" fill="var(--acc)">⏵' + esc(s.u) + "</text>");
+      // step name, and the trigger that ends the step before (where it would hand over to this one)
+      items.push({ x: x(t0), name: s.n || "", why: i > 0 && steps[i - 1].u ? steps[i - 1].u : "" });
       pts.push(x(t0) + "," + y(raw(s.a, minp)));
       pts.push(x(t0 + s.s) + "," + y(raw(s.b, minp)));
       t0 += s.s;
@@ -397,7 +447,9 @@
     var last = steps.length ? raw(steps[steps.length - 1].b, minp) : 100;
     out.push('<polyline points="' + pts.join(" ") + '" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>');
     out.push('<line x1="' + x(total) + '" x2="' + x(tEnd) + '" y1="' + y(last) + '" y2="' + y(last) + '" stroke="var(--acc)" stroke-width="2" stroke-dasharray="4 4"/>');
-    out.push("</svg>");
+    var labels = stepLabels(items, T, H - B, H + 2, 6.2, 14);
+    out.push(labels.svg, "</svg>");
+    if (items.length) out[0] = out[0].replace(" " + H + '"', " " + (labels.bottom + 4) + '"');
     return out.join("");
   }
 
@@ -408,7 +460,7 @@
       return '<div class="card"><p class="mut">Manual power</p></div>';
     var changed = p.edited || p.default_name !== undefined;
     var head = "<h3>" + esc(p.name) + (changed ? '<span class="pill ed">Edited</span>' +
-      '<button class="restore" type="button">Restore original</button>' : "") + "</h3>";
+      '<button class="restore" type="button">' + (isCustom(p) ? "Clear slot" : "Restore original") + "</button>" : "") + "</h3>";
     if (!p.steps.length)
       return '<div class="card">' + head + '<p class="mut">Empty · full power</p></div>';
     var trig = p.steps.some(function (s) { return s.u; });
@@ -504,6 +556,98 @@
     box.querySelector(".fb").oninput = box.querySelector(".ff").oninput = function () { showImport(root); };
   }
 
+  // Profile cards: every profile in use as a tappable card under "Shot profile"; the selected one stands out.
+  var PICK_ID = "bp-pick", pickNode = null, pickWant = "";
+  function pickEl() {
+    if (!pickNode) {
+      pickNode = document.createElement("div");
+      pickNode.id = PICK_ID;
+      pickNode.className = BOX;
+    }
+    return pickNode;
+  }
+  function spark(steps) {  // tiny power curve, no axes
+    var tot = 0, i;
+    for (i = 0; i < steps.length; i++) tot += steps[i].s;
+    var end = tot > 0 ? tot * 1.25 : 10, x = function (t) { return (100 * t / end).toFixed(1); };
+    var y = function (v) { return (28 - 26 * Math.min(v, 100) / 100).toFixed(1); };
+    var pts = [], t0 = 0;
+    for (i = 0; i < steps.length; i++) {
+      pts.push(x(t0) + "," + y(steps[i].a));
+      t0 += steps[i].s;
+      pts.push(x(t0) + "," + y(steps[i].b));
+    }
+    pts.push("100," + y(steps.length ? steps[steps.length - 1].b : 100));
+    if (!steps.length) pts.unshift("0," + y(100));
+    return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts.join(" ") +
+      '" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>';
+  }
+  function isCustom(p) { return p.kind === "profile" && /^Custom \d+$/.test(p.default_name || p.name); }
+  function inUse(p) { return p.edited || p.default_name !== undefined; }  // a Custom slot you filled in or renamed
+  function drawPick() {
+    if (!lastProfiles.length) return;
+    var cur = pickWant || ACTIVE, blank = null, onBlank = null;
+    function btn(name, label, sub, extra, on) {
+      return '<button type="button" class="pick' + (on ? " on" : "") + (on && pickWant ? " wait" : "") + '" data-n="' + esc(name) + '"' +
+        ' aria-pressed="' + on + '"><span class="pn">' + esc(label) + '</span><span class="pr">' +
+        esc(sub) + "</span>" + extra + "</button>";
+    }
+    var cards = lastProfiles.map(function (p) {
+      if (isCustom(p) && !inUse(p)) {  // blank Custom slots stay out of the grid
+        if (p.name === cur) onBlank = p;
+        else if (!blank) blank = p;
+        return "";
+      }
+      var on = p.name === cur, rec = p.kind === "manual" ? "Manual power slider" : (p.rec || "Full power");
+      return { manual: p.kind === "manual", html: btn(p.name, p.name, rec, p.kind === "manual" ? "" : spark(p.steps), on) };
+    }).filter(function (c) { return c; });
+    // "+ New custom": picks a blank slot to type a recipe into; it shows up as a card once saved.
+    var nb = onBlank ? btn(onBlank.name, onBlank.name, "Blank: type a recipe in Profile recipe", "", true) :
+      blank ? btn(blank.name, "+ New custom", blank.name + " is blank", "", false) : "";
+    var html = '<div class="picks">' + cards.map(function (c) { return c.manual ? nb + c.html : c.html; }).join("") +
+      (cards.some(function (c) { return c.manual; }) ? "" : nb) + "</div>";
+    var el = pickEl();
+    shotRows();
+    if (el.innerHTML === html) return;
+    el.innerHTML = html;
+    var bs = el.querySelectorAll("button.pick");
+    for (var i = 0; i < bs.length; i++) bs[i].onclick = function () {
+      var n = this.getAttribute("data-n");
+      if (n === ACTIVE && !pickWant) return;
+      pickWant = n;  // shown at once; cleared when the device reports the change
+      drawPick();
+      posts(["/select/Shot%20profile/set?option=" + encodeURIComponent(n)]);
+      clearTimeout(drawPick.t);
+      drawPick.t = setTimeout(function () { pickWant = ""; drawPick(); }, 4000);
+    };
+  }
+  // On this page the cards replace ESPHome's Shot profile dropdown (Home Assistant keeps it), and the
+  // Manual power slider shows only while Manual is selected.
+  function shotRows(root) {
+    root = root || tableRoot();
+    if (!root) return;
+    var prow = pickRow(root);
+    if (prow && pickEl().isConnected && prow.style.display !== "none") prow.style.display = "none";
+    var man = lastProfiles.filter(function (p) { return p.kind === "manual"; })[0];
+    var rows = root.querySelectorAll(".entity-row");
+    for (var i = 0; i < rows.length; i++) {
+      if (!rows[i].querySelector("esp-range-slider") || !/^\s*Manual power\b/.test(rows[i].textContent)) continue;
+      var want = man && (pickWant || ACTIVE) === man.name ? "" : "none";
+      if (rows[i].style.display !== want) rows[i].style.display = want;
+    }
+  }
+  function pickRow(root) {  // the "Shot profile" row: the select that lists the profiles
+    var sels = root.querySelectorAll("select");
+    for (var i = 0; i < sels.length; i++)
+      for (var k = 0; k < sels[i].options.length; k++)
+        if (lastProfiles[0] && (sels[i].options[k].value === lastProfiles[0].name || sels[i].options[k].text === lastProfiles[0].name))
+          return sels[i].closest(".entity-row");
+    var rows = root.querySelectorAll(".entity-row");
+    for (var r = 0; r < rows.length; r++)
+      if (/^\s*Shot profile\b/.test(rows[r].textContent)) return rows[r];
+    return null;
+  }
+
   var SEL_ID = "bp-sel", selNode = null, selArgs = null, selW = 360;
   // Draw the selected profile's card, with the graph as wide as the column.
   function drawSel() {
@@ -517,7 +661,13 @@
       selW = w;
     }
     var cur = selArgs[0], rb = sel.querySelector("button.restore");
-    if (rb) rb.onclick = function () {  // back to the built-in recipe and name
+    if (rb) rb.onclick = function () {  // back to the built-in recipe and name (a Custom slot: blank)
+      if (isCustom(cur) && !rb.armed) {  // clearing deletes the recipe: ask for a second tap
+        rb.armed = true;
+        rb.textContent = "Tap again to clear";
+        setTimeout(function () { if (rb.isConnected) { rb.armed = false; rb.textContent = "Clear slot"; } }, 4000);
+        return;
+      }
       rb.disabled = true;
       var steps = [];
       if (cur["default"] !== undefined) steps.push("/text/Profile%20recipe/set?value=" + encodeURIComponent(cur["default"]));
@@ -570,8 +720,8 @@
         td("#", (open ? "▾ " : "▸ ") + s.n, "n") + td("When", fmtT(s.t)) + td("Profile", esc(s.p)) +
         td("Time", fmt(s.d, 1) + " s", "n") + td("PI", s.pi === null ? na : fmt(s.pi, 1) + " s", "n") +
         td("At PI end", g(s.gh), "n") + td("Yield", g(s.g), "n") +
-        td("Stages", stages(s.st), "stg wide") + td("Triggers", s.tr ? esc(s.tr) : na, "wide") + "</tr>" +
-        (open ? '<tr class="trace"><td colspan="9"><div class="tbox">' + traceHtml(s) + "</div></td></tr>" : "");
+        td("Stages", stages(s.st), "stg wide") + "</tr>" +
+        (open ? '<tr class="trace"><td colspan="8"><div class="tbox">' + traceHtml(s) + "</div></td></tr>" : "");
     });
     var th = function (label, tip, n) { return "<th" + (n ? ' class="n"' : "") + ' title="' + tip + '">' + label + "</th>"; };
     return '<details class="shots"' + (shotsOpen ? " open" : "") + '><summary>Shot history<span class="meta">' +
@@ -581,7 +731,6 @@
         th("PI", "Machine's own pre-infusion before the handover", 1) +
         th("At PI end", "Cup weight at the handover", 1) + th("Yield", "Cup weight once the drips stop", 1) +
         th("Stages", "Grams added in each stage, up to the last pump stroke") +
-        th("Triggers", "Steps ended by weight or flow, skipped, or at their max") +
         "</tr>" + rows.join("") + "</table></div>" : '<p class="mut">No shots yet.</p>') +
       '<div class="foot"><span></span><span>' +
       (list.length < data.count ? '<button type="button" id="bp-more">Show more</button> ' : "") +
@@ -601,10 +750,27 @@
       (t[k] || []).forEach(function (v, i) { if (i * t.dt <= end) d[k].push([i * t.dt, v]); });
     });
     d.marks = d.marks.filter(function (m) { return m[0] <= end; });
+    d.why = trigLabels(s.tr, d.marks);
     return chartSvg(d, Math.min(end, (t.power || []).length * t.dt)) +
       '<div class="legend">' + legendItem(COLORS.power, "Pump power (%)") + legendItem(COLORS.flow, "Flow (g/s)") +
       legendItem(COLORS.bar, "Est. pressure (bar)") + "</div>" +
       '<div class="note">Shot #' + s.n + " · " + esc(s.p) + " · " + fmt(s.d, 1) + " s</div>";
+  }
+  // What ended each step, from the shot's trigger notes ("Soak +2.0g 6.1s, Peak max 8s, Hold skipped 5.4g"):
+  // a label for the mark where the next step starts, keyed by mark index.
+  function trigLabels(tr, marks) {
+    var out = {}, from = 0;
+    (tr || "").split(", ").forEach(function (note) {
+      var m = /^(.+) (skipped [\d.]+g|max [\d.]+s|\+?[\d.]+g(?:\/s)? [\d.]+s)$/.exec(note);
+      if (!m) return;
+      for (var i = from; i < marks.length - 1; i++) {
+        if (marks[i][1] !== m[1]) continue;
+        out[i + 1] = /^skipped/.test(m[2]) ? "skipped" : /^max/.test(m[2]) ? m[2] : m[2].replace(/ [\d.]+s$/, "");
+        from = i + 1;
+        return;
+      }
+    });
+    return out;
   }
   function toggleTrace(n) {
     openTrace = openTrace === n ? null : n;
@@ -620,10 +786,10 @@
       "after the machine's pre-infusion (≈" + fmt(piS, 1) + " s)";
     return '<dl class="ref">' +
       "<dt>Format</dt><dd><code>name time power [until trigger] [max time]; …</code> · the last step may leave out its time</dd>" +
-      "<dt>Power</dt><dd><code>0</code> pause · <code>1</code> minimum (" + fmt(minp, 0) + " % raw) · <code>100</code> full · <code>25-100</code> ramp, then hold</dd>" +
+      "<dt>Power</dt><dd>% of full pump power · <code>0</code> pause · below " + fmt(minp, 0) + " runs at " + fmt(minp, 0) + " (minimum) · <code>25-100</code> ramp, then hold</dd>" +
       "<dt>Until</dt><dd><code>3g</code> cup weight · <code>+4g</code> gained in step · <code>1.5g/s</code> / <code>&lt;1g/s</code> flow · <code>max 20s</code> limit</dd>" +
       "<dt>Timing</dt><dd>Starts " + ho + ". The last step holds until the shot stops. Without a scale, steps run their time.</dd>" +
-      "<dt>Edit</dt><dd>Select a profile in <i>Shot profile</i>, then edit <i>Profile recipe</i> under Configuration.</dd>" +
+      "<dt>Edit</dt><dd>Tap a profile's card, then edit <i>Profile recipe</i> in the Profile section.</dd>" +
       "</dl>";
   }
 
@@ -704,7 +870,7 @@
       }
       if (document.title !== title) document.title = title;
     }
-    // Subheading: the active profile, in place of ESPHome's hidden "started ... ago" line.
+    // Subheading: the active profile and its recommendation, in place of ESPHome's hidden "started ... ago" line.
     if (h1 && ACTIVE) {
       var sub = ar.getElementById("bp-sub");
       if (!sub) {
@@ -714,7 +880,7 @@
       }
       var anchor = h1.nextElementSibling && h1.nextElementSibling.id !== "bp-sub" ? h1.nextElementSibling : h1;
       if (anchor.nextElementSibling !== sub) anchor.after(sub);
-      var txt = ACTIVE;
+      var txt = ACTIVE + (FLUSH ? " (flush, then " + FLUSH + ")" : "") + (REC ? " - " + REC : "");
       if (sub.textContent !== txt) sub.textContent = txt;
     }
     var table = ar.querySelector("esp-entity-table"), box = document.getElementById(ID) || ar.getElementById(ID);
@@ -745,6 +911,9 @@
       }
       var rin = root.querySelector('input[name="' + RECIPE + '"]'), rrow = rin && rin.closest(".entity-row");
       if (rrow && rrow.nextElementSibling !== selEl()) rrow.after(selEl());
+      var prow = pickRow(root);
+      if (prow && prow.nextElementSibling !== pickEl()) prow.after(pickEl());
+      shotRows(root);
       var heads = root.querySelectorAll(".tab-header");
       for (var i = 0; i < heads.length; i++) {
         if (heads[i].textContent.trim() !== HISTORY_AFTER) continue;
@@ -768,25 +937,33 @@
     if (!liveEl().parentNode) document.body.prepend(liveEl());
   }
 
-  var busy = false, namesSig = "";
-  function render() {
+  var busy = false;
+  // Settings the graph needs, kept from the page's event stream so a profile change costs one request.
+  var SETTINGS = ["number/Minimum pump power", "select/Pre-infusion handover", "number/Handover time",
+                  "sensor/Machine pre-infusion time"];
+  var settings = {};
+  function render(quick) {
     if (busy) return;
     busy = true;
     var r = [];
+    var have = SETTINGS.every(function (k) { return k in settings; });
     var seq = [
       function () { return getJSON("/profiles.json"); },
-      function () { return getJSON("/shots.json?offset=0&limit=20").catch(function () { return { total: 0, count: 0, max: 100, shots: [] }; }); },
-      function () { return entity("number/Minimum%20pump%20power"); },
-      function () { return entity("select/Pre-infusion%20handover"); },
-      function () { return entity("number/Handover%20time"); },
-      function () { return entity("sensor/Machine%20pre-infusion%20time"); },
-    ];
+      function () {
+        return quick && lastShots ? Promise.resolve(lastShots) :
+          getJSON("/shots.json?offset=0&limit=20").catch(function () { return { total: 0, count: 0, max: 100, shots: [] }; });
+      },
+    ].concat(SETTINGS.map(function (k) {
+      return function () { return quick && have ? Promise.resolve(settings[k]) : entity(encodeURI(k)); };
+    }));
     seq.reduce(function (p, f) {
       return p.then(f).then(function (v) { r.push(v); });
     }, Promise.resolve()).then(function () {
       var data = r[0], shots = r[1], minp = parseFloat(r[2]) || 0, mode = r[3] || "Auto-detect";
       if (data.machine) MACHINE = data.machine;
-      if (data.profiles[data.active]) ACTIVE = data.profiles[data.active].name;
+      var act = data.profiles[data.active];
+      if (act) { ACTIVE = act.name; REC = act.rec || ""; }
+      FLUSH = data.flush_to || "";
       var hoT = parseFloat(r[4]), measured = parseFloat(r[5]);
       var piS = mode === "Off" ? 0 : mode === "Fixed time" ? (hoT || 0) :
         (measured > 0 ? measured : (data.machine_pi || 0));
@@ -810,11 +987,10 @@
       var ref = explain(minp, mode, piS), refh = box.querySelector(".refh");
       if (refh.getAttribute("data-h") !== ref) { refh.innerHTML = ref; refh.setAttribute("data-h", ref); }
       wireImport(box);
-      // ESPHome's page lists the profile names it got when it loaded: reload it after a rename.
-      var sig = data.profiles.map(function (p) { return p.name; }).join("|");
-      if (namesSig && sig !== namesSig) { location.reload(); return; }
-      namesSig = sig;
+      // A rename needs no reload: the cards and subheading use these names, and ESPHome's own dropdown
+      // (which keeps the names from page load) is hidden on this page.
       lastProfiles = data.profiles;
+      drawPick();
       layout();
       lastShots = shots;
       drawShots();
@@ -827,7 +1003,7 @@
   var soonT = 0;
   function soon() {  // re-read /profiles.json shortly after a change (coalesces bursts)
     clearTimeout(soonT);
-    soonT = setTimeout(function () { if (busy) soon(); else render(); }, 600);
+    soonT = setTimeout(function () { if (busy) soon(); else render(true); }, 250);
   }
 
   function drawShots() {
@@ -877,7 +1053,14 @@
     var j;
     try { j = JSON.parse(e.data); } catch (x) { return; }
     var id = j.id || j.name_id;
-    if (id === "select/Shot profile" && j.value) { ACTIVE = j.value; layout(); }
+    if (SETTINGS.indexOf(id) >= 0 && "value" in j) settings[id] = j.value;
+    if (id === "select/Shot profile" && j.value) {
+      ACTIVE = j.value;
+      if (pickWant === j.value) pickWant = "";
+      drawPick();
+      layout();
+    }
+    if (id === "text_sensor/Recommendation" && typeof j.value === "string") { REC = j.value; layout(); }
     if (id === "select/Shot profile" || id === "text/Profile recipe" || id === "text/Profile name" || id === "number/Minimum pump power" ||
         id === "select/Pre-infusion handover" || id === "number/Handover time") soon();
     if (id === "binary_sensor/Shot running") {
@@ -956,16 +1139,13 @@
     for (var s = 0; s <= tEnd; s += step)
       o += '<text x="' + x(s) + '" y="' + (H - 6) + '" text-anchor="middle">' + s + (s === 0 ? "" : " s") + "</text>";
     // Step changes.
-    // Step labels: a label that would run into the previous one on its line drops to the next line.
-    var rowEnd = [];
+    // Step names and (history graphs) what ended the step before each line, under the time axis.
+    var items = [];
     d.marks.forEach(function (m, n) {
-      if (n === 0 || m[1] === "Machine pre-infusion") return;
-      var mx = x(m[0]), w = 5.2 * m[1].length + 6, row = 0;
-      while (row < 3 && rowEnd[row] !== undefined && mx < rowEnd[row]) row++;
-      rowEnd[row] = mx + w;
-      o += '<line x1="' + mx + '" x2="' + mx + '" y1="' + T + '" y2="' + (H - B) + '" style="stroke:var(--mut);stroke-dasharray:3 3;opacity:.6"/>' +
-        '<text x="' + (mx + 3) + '" y="' + (T + 9 + 11 * row) + '">' + esc(m[1]) + "</text>";
+      if (n > 0 && m[1] !== "Machine pre-infusion") items.push({ x: x(m[0]), name: m[1], why: d.why && d.why[n] });
     });
+    var labels = stepLabels(items, T, H - B, H + 4, 5.2, 12);
+    o += labels.svg;
     // Series. Power holds its value until the next change; flow and pressure join their samples.
     function line(pts, ys, color, hold) {
       var d = "", pen = false, prev = null;
@@ -982,6 +1162,7 @@
     o += line(d.power, function (v) { return yr(v, 100); }, COLORS.power, true);
     o += line(d.flow, function (v) { return yr(v, MAXF); }, COLORS.flow, false);
     o += line(d.bar, function (v) { return yr(v, MAXB); }, COLORS.bar, false);
+    if (items.length) o = o.replace('viewBox="0 0 ' + W + " " + H + '"', 'viewBox="0 0 ' + W + " " + (labels.bottom + 4) + '"');
     return o + "</svg>";
   }
   function legendItem(c, label, v) {

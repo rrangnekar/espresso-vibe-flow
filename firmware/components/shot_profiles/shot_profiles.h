@@ -15,6 +15,7 @@
 #include "esphome/core/log.h"
 #include "esphome/core/preferences.h"
 #include "profile_parser.h"
+#include "profile_recommend.h"
 #include "profile_runner.h"
 
 namespace esphome {
@@ -60,6 +61,10 @@ class ShotProfileSelect : public select::Select, public Component {
   void set_recipe_text(ProfileRecipeText *t) { this->recipe_text_ = t; }
   void set_name_text(ProfileNameText *t) { this->name_text_ = t; }
   void set_status_sensor(text_sensor::TextSensor *s) { this->status_sensor_ = s; }
+  void set_recommendation(text_sensor::TextSensor *s, float dose) {
+    this->rec_sensor_ = s;
+    this->dose_ = dose;
+  }
   void set_initial_index(size_t i) { this->initial_index_ = i; }
   void set_manual_index(size_t i) { this->manual_index_ = (int) i; }
   void set_restore(bool r) { this->restore_ = r; }
@@ -68,6 +73,17 @@ class ShotProfileSelect : public select::Select, public Component {
     this->machine_pi_s_ = typical_pi_s;
     this->pump_model_ = pump;
   }
+
+  /// Index of the profile whose YAML (default) name this is, even if renamed; -1 if none.
+  int default_index(const std::string &default_name) const {
+    for (size_t i = 0; i < this->default_name_.size(); i++)
+      if (this->default_name_[i] == default_name)
+        return (int) i;
+    return -1;
+  }
+
+  /// A flush is pending: after the next shot, back to profile `i` (-1 = none). For /profiles.json.
+  void set_flush_to(int i) { this->flush_to_ = i; }
 
   /// True when the dropdown is on the manual entry (power comes from a slider, not a profile).
   bool is_manual() const {
@@ -212,33 +228,6 @@ class ShotProfileSelect : public select::Select, public Component {
     this->show_selected_();
   }
 
-  /// Every profile back to its YAML default name and recipe ("Reset settings").
-  void reset_recipes() {
-    bool renamed = false;
-    for (size_t i = 0; i < this->recipe_.size(); i++) {
-      if (this->is_manual_index_(i))
-        continue;
-      if (this->default_name_[i] != this->option_at(i)) {
-        this->set_name_buf_(i, this->default_name_[i]);
-        NameBuf nb{};
-        this->name_prefs_[i].save(&nb);
-        renamed = true;
-      }
-      if (this->recipe_[i] == this->default_[i])
-        continue;
-      this->recipe_[i] = this->default_[i];
-      this->save_(i);
-      this->load_(i, this->recipe_[i]);
-    }
-    if (renamed) {
-      this->apply_options_();
-      const auto idx = this->active_index();
-      if (idx.has_value())
-        this->publish_state(*idx);
-    }
-    this->show_selected_();
-  }
-
   // ---- Running a shot --------------------------------------------------------------------
   /// Called at the handover: freezes the selected profile for this shot.
   void start_shot() {
@@ -246,7 +235,7 @@ class ShotProfileSelect : public select::Select, public Component {
     static const std::vector<Step> NONE;
     this->runner_.start(idx.has_value() && *idx < this->steps_.size() ? this->steps_[*idx] : NONE);
   }
-  /// Relative power (0..100) at t s after the handover. weight = net cup g, flow = g/s (NAN = no scale).
+  /// Pump power (% of full, 0..100) at t s after the handover. weight = net cup g, flow = g/s (NAN = no scale).
   float run(float t, float weight, float flow) {
     const float p = this->runner_.update(t, weight, flow);
     const std::string ev = this->runner_.take_event();
@@ -276,6 +265,10 @@ class ShotProfileSelect : public select::Select, public Component {
     o += ",\"active\":";
     const auto idx = this->active_index();
     o += idx.has_value() ? std::to_string(*idx) : std::string("-1");
+    if (this->flush_to_ >= 0 && (size_t) this->flush_to_ < this->recipe_.size()) {
+      o += ",\"flush_to\":";  // the profile a pending flush goes back to
+      json_str_(o, this->option_at(this->flush_to_));
+    }
     o += ",\"profiles\":[";
     for (size_t i = 0; i < this->recipe_.size(); i++) {
       if (i)
@@ -301,6 +294,8 @@ class ShotProfileSelect : public select::Select, public Component {
       }
       o += ",\"status\":";
       json_str_(o, this->status_[i]);
+      o += ",\"rec\":";
+      json_str_(o, ProfileRecommend::text(this->steps_[i], this->dose_));
       o += ",\"steps\":[";
       for (size_t k = 0; k < this->steps_[i].size(); k++) {
         const Step &s = this->steps_[i][k];
@@ -399,6 +394,12 @@ class ShotProfileSelect : public select::Select, public Component {
       this->publish_editor_(this->recipe_[*idx]);
       this->publish_status_(std::string(this->option_at(*idx)) + ": " + this->status_[*idx]);
     }
+    if (this->rec_sensor_ != nullptr) {
+      const std::string rec =
+          this->is_manual_index_(*idx) ? std::string() : ProfileRecommend::text(this->steps_[*idx], this->dose_);
+      if (!this->rec_sensor_->has_state() || this->rec_sensor_->state != rec)
+        this->rec_sensor_->publish_state(rec);
+    }
   }
   void publish_editor_(const std::string &v) {
     if (this->recipe_text_ != nullptr)
@@ -454,6 +455,9 @@ class ShotProfileSelect : public select::Select, public Component {
   float machine_pi_s_{0};
   std::string pump_model_;
   ESPPreferenceObject sel_pref_;
+  text_sensor::TextSensor *rec_sensor_{nullptr};
+  int flush_to_{-1};
+  float dose_{18};
   ProfileRunner runner_;
 };
 

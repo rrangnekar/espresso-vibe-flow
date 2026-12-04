@@ -1,7 +1,8 @@
-// Host test for the recipe parser, the step runner and the pump-curve pressure estimate:
+// Host test for the recipe parser, the step runner, the recommendation and the pump-curve pressure estimate:
 //   g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
 #include "../components/shot_profiles/profile_runner.h"
 #include "../components/psm_pump/pump_curve.h"
+#include "../components/shot_profiles/profile_recommend.h"
 #include <cmath>
 #include <cstdio>
 using namespace esphome::shot_profiles;
@@ -171,6 +172,29 @@ int main() {
     CHECK(near(pressure_from_flow(ep5, -5), 13.3f));  // below the curve
     CHECK(std::isnan(pressure_from_flow("", 100)));
     CHECK(std::isnan(pressure_from_flow("0:510,x", 100)));
+  }
+
+  // Recommendation: roast and ratio from a recipe's shape (same rules as the standalone recommender).
+  {
+    struct { const char *recipe, *want; } rc[] = {
+        {"Full power 100", "medium-dark 1:2 18g/36g"},
+        {"Ramp-up 3s 40-100; Peak 4s 100 until 2g/s max 6s; Decline 15s 100-45", "medium-dark 1:2.5 18g/45g"},
+        {"Extra pre-infusion 5s 30 until +2g max 12s; Ramp-up 3s 30-100; Extraction 100", "medium 1:2 18g/36g"},
+        {"Pre-infusion 8s 25 until +2g max 15s; Rise 3s 25-100; Hold 4s 100 until 2g/s max 6s; Decline 20s 100-40",
+         "medium 1:2.5 18g/45g"},
+        {"Low-flow soak 8s 15 until +3g max 20s; Ramp-up 3s 15-100; Extraction 100", "medium-light to light 1:2 18g/36g"},
+        {"Saturate 8s 15 until +3g max 20s; Rise 3s 15-100; Extraction 25s 100-50", "medium-light to light 1:2.5 18g/45g"},
+        {"Ramp-up 2s 40-60; Turbo flow 60", "light 1:3.5 18g/63g"},
+        {"Bloom 6s 0; Ramp-up 4s 45-100; Extraction 6s 100 until 2g/s max 10s; Taper 10s 100-65", "light 1:3 18g/54g"},
+        {"Drip 6s 0; Pressurize 6s 30-100; Peak 3s 100 until 2g/s max 8s; Extraction 20s 85-60", "light 1:3 18g/54g"},
+    };
+    for (auto &c : rc) {
+      const std::string got = ProfileRecommend::text(ok(c.recipe), 18);
+      if (got != c.want)
+        printf("FAIL recommend '%s'\n  got %s, want %s\n", c.recipe, got.c_str(), c.want), fails++;
+    }
+    CHECK(ProfileRecommend::text({}, 18) == "");
+    CHECK(ProfileRecommend::text(ok("Ramp-up 2s 40-60; Turbo flow 60"), 15) == "light 1:3.5 15g/52.5g");
   }
 
   printf(fails ? "%d FAILED\n" : "all passed\n", fails);

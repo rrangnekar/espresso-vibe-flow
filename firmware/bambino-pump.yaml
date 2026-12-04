@@ -11,7 +11,7 @@
 # can be overridden here.
 #  - DEVICE / HARDWARE values are compiled in (re-flash to change).
 #  - DEFAULTS are first-boot values for settings you can also change live in the web UI /
-#    Home Assistant. Live changes are saved to flash. "Reset settings" re-applies them.
+#    Home Assistant. Live changes are saved to flash. "Reset settings" re-applies the Configuration ones.
 #  - Shot profile recipes are in core.yaml (`select: platform: shot_profiles`).
 # =============================================================================
 
@@ -29,10 +29,9 @@ substitutions:
 
   # ---- Defaults (first boot / "Reset settings") -------------------------------
   default_profile: "Stock profile"    # a profile name (see core.yaml), or "Manual"
-  default_manual_power: "100"              # % (0 off, 1 lowest steady flow .. 100 full)
+  default_manual_power: "100"              # % of full power (0 off, 100 full)
   default_shot_end_delay: "2.0"            # s with pump off before a shot counts as over
   # Default recipes of the Custom slots (default_custom_1 .. default_custom_10). Unset = empty slot.
-  default_custom_1: "Soak 4s 25; Ramp-up 3s 25-100; Extraction 10s 100; Cool off 8s 100-60"
 
 packages:
   machine: !include machines/breville-bambino.yaml

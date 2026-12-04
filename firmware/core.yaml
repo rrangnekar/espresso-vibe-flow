@@ -19,6 +19,7 @@ substitutions:
   project_version: "1.1.0"         # EspressoVibeFlow firmware version (shown in Home Assistant)
   web_server_port: "80"
   log_level: INFO
+  flush_profile: "Stock profile"   # Flush runs the next shot on this profile (by its original name)
 
   # ---- Custom profile slots: default recipes ("" = empty; a device file may set them) ----------
   default_custom_1: ""
@@ -58,6 +59,8 @@ substitutions:
 esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
+  includes:
+    - net_nodelay.h      # no Nagle delay on the web page's event stream (see the file)
   project:
     name: espressovibeflow.firmware
     version: ${project_version}
@@ -76,6 +79,7 @@ esphome:
           id: shot_phase
           state: "Idle"
       - lambda: "id(pump).set_diagnostics(id(zc_logging).state);"
+      - lambda: "id(profile_select).set_flush_to(id(flush_prev));"  # a flush still pending from before a restart
 
 esp32:
   board: ${board}
@@ -168,6 +172,7 @@ web_server:
   # and ignores the weight of a group with the same name, so Shot must be below 1.
   sorting_groups:
     - { id: grp_shot,   name: "Shot",          sorting_weight: -10 }
+    - { id: grp_profile, name: "Profile",      sorting_weight: 0 }    # the selected profile: name, recipe, graph
     - { id: grp_config, name: "Configuration", sorting_weight: 1 }
     - { id: grp_diag,   name: "Diagnostic",    sorting_weight: 2 }
 
@@ -188,6 +193,10 @@ output:
     shot_start_max_gap: ${shot_start_max_gap}
 
 globals:
+  - id: flush_prev         # Flush: the profile to go back to after the next shot (-1 = none)
+    type: int
+    restore_value: true
+    initial_value: "-1"
   - id: shot_start_ms      # the machine started the pump
     type: uint32_t
     initial_value: "0"
@@ -280,7 +289,7 @@ select:
   #             <duration>). Without a scale a step just runs <duration>.
   #
   # t = 0 is when the ESP32 takes over (after the machine's own pre-infusion, unless
-  # handover is Off). Power: 0 = pause, 1..100 = lowest steady flow .. full.
+  # handover is Off). Power: % of full, 0 = pause, 100 = full, never below Minimum pump power.
   # The last step has no trigger: it is held until the shot is stopped (never automatic).
   # ---------------------------------------------------------------------------
   - platform: shot_profiles
@@ -290,27 +299,36 @@ select:
     icon: mdi:coffee
     initial_option: ${default_profile}
     restore_value: true
+    on_value:
+      # Picking another profile by hand during a flush cancels the switch back.
+      - lambda: |-
+          if (id(flush_prev) >= 0 && (int) i != id(profile_select).default_index("${flush_profile}")) {
+            ESP_LOGI("shot", "Flush cancelled: %s picked by hand", x.c_str());
+            id(flush_prev) = -1;
+            id(profile_select).set_flush_to(-1);
+          }
     machine:
       name: ${machine_name}
       typical_pre_infusion: ${typical_pre_infusion}
       pump: ${pump_model}
     profiles:
+      # Built-in profiles darkest roast first (see Recommendation), then the Custom slots.
       - name: "Stock profile"
         recipe: "Full power 100"
-      - name: "Extended pre-infusion"
-        recipe: "Extra pre-infusion 5s 30 until +2g max 12s; Ramp-up 3s 30-100; Extraction 100"
-      - name: "Blooming"
-        recipe: "Bloom 6s 0; Ramp-up 4s 45-100; Extraction 6s 100 until 2g/s max 10s; Taper 10s 100-65"
       - name: "Declining lever"
         recipe: "Ramp-up 3s 40-100; Peak 4s 100 until 2g/s max 6s; Decline 15s 100-45"
-      - name: "Low-flow soak"
-        recipe: "Low-flow soak 8s 10 until +3g max 20s; Ramp-up 3s 10-100; Extraction 100"
-      - name: "Turbo"
-        recipe: "Ramp-up 2s 40-60; Turbo flow 60"
+      - name: "Extended pre-infusion"
+        recipe: "Extra pre-infusion 5s 30 until +2g max 12s; Ramp-up 3s 30-100; Extraction 100"
       - name: "Spring lever"
         recipe: "Pre-infusion 8s 25 until +2g max 15s; Rise 3s 25-100; Hold 4s 100 until 2g/s max 6s; Decline 20s 100-40"
+      - name: "Low-flow soak"
+        recipe: "Low-flow soak 8s 15 until +3g max 20s; Ramp-up 3s 15-100; Extraction 100"
       - name: "Direct lever"
         recipe: "Saturate 8s 15 until +3g max 20s; Rise 3s 15-100; Extraction 25s 100-50"
+      - name: "Turbo"
+        recipe: "Ramp-up 2s 40-60; Turbo flow 60"
+      - name: "Blooming"
+        recipe: "Bloom 6s 0; Ramp-up 4s 45-100; Extraction 6s 100 until 2g/s max 10s; Taper 10s 100-65"
       - name: "Adaptive bloom"
         recipe: "Drip 6s 0; Pressurize 6s 30-100; Peak 3s 100 until 2g/s max 8s; Extraction 20s 85-60"
       - name: "Custom 1"
@@ -340,19 +358,25 @@ select:
       name: "Profile name"
       icon: mdi:rename
       entity_category: config
-      web_server: { sorting_group_id: grp_config, sorting_weight: 0 }
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 0 }
     # Shows and edits the selected profile's recipe.
     recipe:
       name: "Profile recipe"
       icon: mdi:pencil
       entity_category: config
-      web_server: { sorting_group_id: grp_config, sorting_weight: 1 }
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 1 }
     # OK, or the exact error of the last edit (a recipe with an error is not saved).
     status:
       name: "Profile status"
       icon: mdi:check-decagram
       entity_category: diagnostic
-      web_server: { sorting_group_id: grp_config, sorting_weight: 2 }
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 2 }
+    # Roast and ratio the selected recipe suits, judged from its shape, e.g. "medium 1:2 18g/36g".
+    recommendation:
+      name: "Recommendation"
+      icon: mdi:coffee-outline
+      dose: 18               # g in, for the output weight
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 3 }
 
   - platform: template
     id: handover_mode
@@ -369,13 +393,13 @@ select:
       - "Off"           # ESP32 controls from the first stroke
 
 number:
-  # Used when "Shot profile" is Manual. 0 = off, 1 = lowest steady flow, 100 = full.
+  # Used when "Shot profile" is Manual. % of full: 0 = off, 100 = full (Minimum pump power doesn't apply).
   # Changes apply instantly mid-shot. To calibrate, set Minimum pump power to 0 first:
   # then this slider is raw power.
   - platform: template
     id: manual_power
     name: "Manual power"
-    web_server: { sorting_group_id: grp_config, sorting_weight: 3 }  # right after Profile status
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 1.5 }  # under Shot profile (the page shows it for Manual only)
     icon: mdi:water-pump
     unit_of_measurement: "%"
     min_value: 0
@@ -386,8 +410,8 @@ number:
     restore_value: true
     initial_value: ${default_manual_power}
 
-  # Lowest raw power that still gives steady flow. Profiles and Manual are scaled so
-  # 1 % = this value and 100 % = full power.
+  # Lowest power that still gives steady flow. No recipe can drop the power below it (0 is still
+  # a pause). Manual isn't limited by it.
   - platform: template
     id: min_power
     name: "Minimum pump power"
@@ -454,20 +478,39 @@ switch:
       - lambda: "id(pump).set_diagnostics(false);"
 
 button:
+  # Flush: the next shot runs on the stock profile, then the profile before it comes back.
+  - platform: template
+    name: "Flush"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 0 }
+    icon: mdi:water-sync
+    on_press:
+      - lambda: |-
+          const int stock = id(profile_select).default_index("${flush_profile}");
+          const auto cur = id(profile_select).active_index();
+          if (id(shot_running).state || stock < 0 || !cur.has_value()) {
+            ESP_LOGW("shot", "Flush: not now (shot running or no %s)", "${flush_profile}");
+            return;
+          }
+          if (id(flush_prev) >= 0 || (int) *cur == stock) {
+            ESP_LOGI("shot", "Flush: already on %s", id(profile_select).option_at(stock));
+            return;
+          }
+          id(flush_prev) = (int) *cur;
+          id(profile_select).set_flush_to(id(flush_prev));
+          id(profile_select).make_call().set_index(stock).perform();
+          ESP_LOGI("shot", "Flush: next shot on %s, then back to %s", id(profile_select).option_at(stock),
+                   id(profile_select).option_at(id(flush_prev)));
   - platform: template
     name: "Reset settings"
     web_server: { sorting_group_id: grp_config, sorting_weight: 8 }
     icon: mdi:restore
     entity_category: config
-    on_press:
-      - select.set: { id: profile_select, option: "${default_profile}" }
+    on_press:  # the Configuration section only: profiles, recipes, names and Manual power are kept
       - select.set: { id: handover_mode, option: "${default_handover_mode}" }
-      - number.set: { id: manual_power, value: "${default_manual_power}" }
       - number.set: { id: min_power, value: "${default_min_pump_power}" }
       - number.set: { id: handover_time_s, value: "${default_handover_time}" }
       - number.set: { id: shot_end_delay_s, value: "${default_shot_end_delay}" }
-      - lambda: "id(profile_select).reset_recipes();"
-      - logger.log: "Settings reset to YAML defaults"
+      - logger.log: "Configuration reset to YAML defaults"
 
   - platform: restart
     name: "Restart"
@@ -532,7 +575,18 @@ binary_sensor:
               id(w_at_handover) = NAN;
             }
             const bool handed_over = (int32_t) (id(esp_start_ms) - id(shot_start_ms)) >= 0 && id(esp_start_ms) != 0;
-            id(shot_history).record(
+            const int prev = id(flush_prev);
+            if (prev >= 0) {
+              // A flush: not logged; back to the profile that was selected before it.
+              id(shot_history).trace_discard();
+              id(w_good) = NAN;
+              id(flush_prev) = -1;
+              id(profile_select).set_flush_to(-1);
+              if ((size_t) prev < id(profile_select).size()) {
+                ESP_LOGI("shot", "Flush done (not logged): back to %s", id(profile_select).option_at(prev));
+                id(profile_select).make_call().set_index(prev).perform();
+              }
+            } else id(shot_history).record(
                 id(shot_start_epoch), id(shot_time).state,
                 handed_over ? id(machine_pi_time).state : NAN,
                 id(power_n) ? id(power_sum) / id(power_n) : NAN,
@@ -605,6 +659,16 @@ sensor:
     accuracy_decimals: 1
     update_interval: ${sensor_interval_ms}ms
     lambda: "return id(est_bar);"
+    filters:
+      - lambda: &same_skip |-
+          // Unchanged values (0 or NA while idle) once a minute only: they crowd the page's event stream.
+          static float last = NAN;
+          static uint32_t at = 0;
+          const bool same = (std::isnan(x) && std::isnan(last)) || x == last;
+          if (same && millis() - at < 60000) return {};
+          last = x;
+          at = millis();
+          return x;
 
   # Real-mains pulses per second. Bambino, for example: 0 idle, ~120 during its pre-infusion, ~60 at full
   # power. While the ESP32 runs the pump: about 60 x the share of cycles passed.
@@ -619,6 +683,8 @@ sensor:
     update_interval: ${sensor_interval_ms}ms
     lambda: |-
       return id(pump).take_pulse_count() / (${sensor_interval_ms}.0f / 1000.0f);
+    filters:
+      - lambda: *same_skip
 
   # How long the machine pre-infused before the ESP32 took over. Use it to tune handover.
   - platform: template
@@ -635,15 +701,31 @@ sensor:
 # Control loop
 # ---------------------------------------------------------------------------
 interval:
-  # Free memory (Wi-Fi and Bluetooth both need heap), and a restart if Wi-Fi has been down for
-  # 2 minutes while no shot is running (never during a shot: a restart cuts the pump).
+  # New web connections (the page's event stream) send small packets at once instead of ~5/s.
+  - interval: 1s
+    then:
+      - lambda: "tcp_nodelay_all();"
+  # Free memory (Wi-Fi and Bluetooth both need heap): once a minute at debug level, and a warning
+  # when the lowest point since boot falls under 16 KB (again for every further 2 KB). Also a
+  # restart if Wi-Fi has been down for 2 minutes while no shot is running (never during a shot:
+  # a restart cuts the pump).
   - interval: 10s
     then:
       - lambda: |-
-          ESP_LOGI("mem", "heap free %u, largest block %u, lowest %u",
-                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-                   (unsigned) heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+          static uint8_t tick = 0;
+          static uint32_t warned_at = 16384;
+          const uint32_t lowest = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+          if (++tick >= 6) {
+            tick = 0;
+            ESP_LOGD("mem", "heap free %u, largest block %u, lowest %u",
+                     (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                     (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned) lowest);
+          }
+          if (lowest < warned_at) {
+            warned_at = lowest > 2048 ? lowest - 2048 : 0;
+            ESP_LOGW("mem", "free memory got low: lowest %u bytes, largest block %u",
+                     (unsigned) lowest, (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+          }
           static uint32_t down_since = 0;
           if (wifi::global_wifi_component->is_connected()) {
             down_since = 0;
@@ -714,13 +796,15 @@ interval:
           const bool manual = id(profile_select).is_manual();
           const float handover_s = std::isnan(id(handover_time_s).state) ? 1.0f : id(handover_time_s).state;
 
-          // Relative power (0 off, 1..100 lowest..full) -> raw pump power.
+          // Power is % of full pump power (0 = off). A profile never goes below Minimum pump power;
+          // Manual runs exactly at its value.
           const float minp = std::isnan(id(min_power).state) ? 0.0f : id(min_power).state;
-          auto scaled = [&](float p) -> float {
-            if (!(p > 0.0f)) return 0.0f;
-            if (p > 100.0f) p = 100.0f;
-            return minp + (100.0f - minp) * p / 100.0f;
+          auto clamped = [&](float p) -> float { return !(p > 0.0f) ? 0.0f : p > 100.0f ? 100.0f : p; };
+          auto floored = [&](float p) -> float {
+            p = clamped(p);
+            return p > 0.0f && p < minp ? minp : p;
           };
+          auto power_for = [&](float p) -> float { return manual ? clamped(p) : floored(p); };
           // Net cup weight and scale flow for the profile's triggers (NAN = no scale).
           const bool scale_ok = !std::isnan(id(scale).weight());
           const float net_w = scale_ok && !std::isnan(id(w_good)) && !std::isnan(id(w_ref))
@@ -744,7 +828,7 @@ interval:
           // Idle: preload t=0 power. Stay transparent unless the ESP32 runs from the start.
           if (id(phase) == 0) {
             set_phase("Idle");
-            id(pump).set_level(scaled(manual ? id(manual_power).state : id(profile_select).first_power()) / 100.0f);
+            id(pump).set_level(power_for(manual ? id(manual_power).state : id(profile_select).first_power()) / 100.0f);
             id(pump).set_passthrough(!esp_from_start);
             return;
           }
@@ -798,8 +882,8 @@ interval:
             id(profile_select).start_shot();
             est.start();
             id(est_last_ms) = now;
-            id(pump).set_level(scaled(manual ? id(manual_power).state
-                                             : id(profile_select).run(0, net_w, flow)) / 100.0f);
+            id(pump).set_level(power_for(manual ? id(manual_power).state
+                                               : id(profile_select).run(0, net_w, flow)) / 100.0f);
             id(pump).set_passthrough(false);
             return;
           }
@@ -809,9 +893,9 @@ interval:
           float pct;
           if (manual) {
             set_phase("Manual");
-            pct = scaled(id(manual_power).state);
+            pct = clamped(id(manual_power).state);
           } else {
-            pct = scaled(id(profile_select).run(t, net_w, flow));
+            pct = floored(id(profile_select).run(t, net_w, flow));
             set_phase(id(profile_select).run_step_name());
           }
           id(pump).set_level(pct / 100.0f);

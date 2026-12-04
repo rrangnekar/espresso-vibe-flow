@@ -50,8 +50,11 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
 ## Features
 - Shot profiles are one-line recipes such as
   `Soak 8s 10 until +3g max 20s; Ramp-up 3s 10-100; Extraction 10s 100`. There are nine built-in
-  profiles (lever, blooming, slow soak, turbo and others), ten custom slots and a Manual mode. Every
-  profile can be edited and renamed from the web page or Home Assistant, and restored to its original.
+  profiles (lever, blooming, slow soak, turbo and others), ten custom slots and a Manual mode. On the
+  web page you pick one from a grid of cards. Every profile can be edited and renamed from the web
+  page or Home Assistant, and restored to its original (a custom slot is cleared).
+- Power is % of full pump power. *Minimum pump power* keeps recipes from dropping below the lowest
+  level that still flows steadily.
 - Decent and GaggiMate profiles can be [imported](docs/using.md#importing-a-profile) from the web page.
 - With a [scale](docs/using.md#bluetooth-scale-optional), a step can end on cup weight or flow rate. Without
   one, steps run on their timers.
@@ -59,9 +62,11 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
   are recognised and left alone.
 - A live chart on the web page draws pump power, scale flow and
   [estimated pressure](docs/using.md#estimated-pressure) against shot time.
-- The shot history keeps the last 100 shots with profile, timings, power, triggers and grams. Click
-  a shot to see its graph.
-- Everything shows up on the ESPHome web page and in Home Assistant (23 entities).
+- The shot history keeps the last 100 shots with profile, timings, power and grams. Click
+  a shot to see its graph, with each step and what ended it (a weight, a flow or its time limit).
+- *Flush* runs the next shot on Stock profile, then goes back to the profile you had.
+- Each profile shows the roast and ratio its recipe suits, for example `medium 1:2 18g/36g`.
+- Everything shows up on the ESPHome web page and in Home Assistant (25 entities).
 - Shots are never stopped automatically. You end the shot, or the machine does
   ([why](#why-shots-arent-stopped-automatically)).
 
@@ -136,10 +141,10 @@ device automatically.
 3. Then fit it in the machine and use water only. *Line pulses per second* must read 0 at idle. Then try a
    blank shot, steam and hot water, and check that steam and hot water are left alone.
 4. Finally, calibrate *Minimum pump power*. It's the lowest power at which water still flows steadily
-   through a puck, and profile power 1 maps to it. Below it the flow can stall, and some machines
+   through a puck, and no recipe can drop the power below it. Below it the flow can stall, and some machines
    treat too little flow as a fault (the Bambino's cup buttons flash). The Bambino's default is
    10 %.
-   - Set *Minimum pump power* to 0, *Shot profile* to Manual and the handover to Auto-detect.
+   - Set *Shot profile* to Manual and the handover to Auto-detect. Manual isn't limited by *Minimum pump power*.
    - Pull a shot with your usual puck or pressurized basket. After the handover, reduce *Manual power* to say 50% and then a few percent at a
      time, holding each level for a few seconds.
    - Enter the lowest level that gives a steady thin stream as *Minimum pump power*.

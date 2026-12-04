@@ -22,12 +22,13 @@ of `core.yaml`.
 | Path | Contents |
 |---|---|
 | `components/psm_pump/` | The pump driver, with pulse-skip modulation and zero-cross detection by pulse width. `pump_curve.h` turns flow into estimated pressure |
-| `components/shot_profiles/` | Profile selection, recipe parser and step runner (`profile_parser.h`, `profile_runner.h`). Serves `/profiles.json` |
+| `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
 | `components/shot_log/` | Shot history and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` |
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
-| `web/profiles.js` | The Live shot chart, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
+| `web/profiles.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
+| `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |
 | `bench.yaml`, `bench-test.yaml` | A bench device that simulates a machine on your desk (no mains, no dimmer), and the package it adds |
-| `tests/parser_test.cpp` | Host test for the recipe parser, step runner and pump curve |
+| `tests/parser_test.cpp` | Host test for the recipe parser, step runner, recommendation and pump curve |
 | `tests/convert_test.js` | Host test for the Decent and GaggiMate import (node) |
 | `tests/shot_sim.cpp`, `tests/sim_view.html` | Offline shot simulator, and a page that shows its result with the real web page code |
 | `secrets.yaml.example` | Copy to `secrets.yaml` and fill in |

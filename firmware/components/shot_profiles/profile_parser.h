@@ -23,8 +23,8 @@ enum Until : uint8_t {
 struct Step {
   std::string name;
   float seconds;  // ramp time; also the step's length when it has no trigger or there is no scale
-  float start;    // relative power at step start
-  float end;      // relative power at step end
+  float start;    // pump power at step start (% of full, 0 = pause)
+  float end;      // pump power at step end (% of full)
   uint8_t until{UNTIL_NONE};
   float value{0};
   float max_s{0};  // with a trigger and a scale: end the step after this at the latest (0 = seconds)

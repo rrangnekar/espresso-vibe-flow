@@ -213,7 +213,7 @@ int main(int argc, char **argv) {
     if (handed) {
       const float ts = t - handover_t;
       const float rel = runner.update(ts, net_w, flow);
-      shown = rel > 0 ? o.min_power + (100.0f - o.min_power) * std::fmin(rel, 100.0f) / 100.0f : 0;
+      shown = rel > 0 ? std::fmax(o.min_power, std::fmin(rel, 100.0f)) : 0;  // never below Minimum pump power
       duty = shown > 0 ? shown / 100.0f : probe_duty;
       power_sum += shown;
       power_n++;
