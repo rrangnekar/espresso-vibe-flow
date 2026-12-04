@@ -45,6 +45,9 @@ substitutions:
   weight_min_rise_g: "3.0"        # less than this during a shot = no cup on the scale
   weight_rise_max_g: "3.0"        # per 0.25 s: a bigger jump is a bump or a press, not coffee
   weight_drop_max_g: "0.5"        # per 0.25 s: a bigger drop is the cup lifted or a bump
+  tare_min_g: "3.0"               # a drop from at least this ...
+  tare_zero_g: "1.0"              # ... to within this of 0 is a tare on the scale (counted through)
+  tare_flow_ignore_ms: "1500"     # scale flow is ignored this long after such a tare
 
   # ---- Estimated pressure (from the machine file's pump_curve) ----------------
   pressure_smoothing_s: "2.0"     # flow and power are averaged over about this long
@@ -252,6 +255,12 @@ globals:
   - id: w_ref              # weight the shot started from (first reading, or a new level the cup moved to)
     type: float
     initial_value: "NAN"
+  - id: w_offset           # added to scale readings: the weight lost to tares on the scale during the shot
+    type: float
+    initial_value: "0"
+  - id: flow_ignore_until  # millis() until which scale flow is ignored (just after such a tare)
+    type: uint32_t
+    initial_value: "0"
   - id: w_at_stroke        # w_good at the last pump stroke = weight when the pump stopped
     type: float
     initial_value: "NAN"
@@ -557,6 +566,7 @@ binary_sensor:
           id(w_at_stroke) = NAN;
           id(w_at_handover) = NAN;
           id(w_ref) = NAN;
+          id(w_offset) = 0;
           id(w_bad_since) = 0;
           if (!id(scale).tare()) ESP_LOGI("shot", "Scale not connected: no weight for this shot");
     on_release:
@@ -748,7 +758,8 @@ interval:
     then:
       - lambda: |-
           if (id(phase) == 0) return;
-          id(shot_history).trace_sample(id(pump).get_level_pct(), id(scale).flow(), id(est_bar));
+          const bool flow_ok = (int32_t) (millis() - id(flow_ignore_until)) >= 0;  // not just after a tare
+          id(shot_history).trace_sample(id(pump).get_level_pct(), flow_ok ? id(scale).flow() : NAN, id(est_bar));
 
   # Cup weight: from 1 s after the button press (the tare has landed) until the drips settle.
   - interval: 250ms
@@ -758,7 +769,19 @@ interval:
           const bool in_shot = espresso && millis() - id(shot_start_ms) >= 1000;
           if (!in_shot && id(settle_shot) == 0) return;
           const uint32_t now = millis();
-          const float w = id(scale).weight();
+          const float raw = id(scale).weight();
+          // Tare on the scale itself (its button or auto mode): the reading jumps to ~0 from a real weight.
+          // A lifted cup reads negative instead (the press tared with the cup on). Count on from before it.
+          if (!std::isnan(raw) && !std::isnan(id(w_good))) {
+            const float before = id(w_good) - id(w_offset);  // last good reading, as the scale showed it
+            if (before >= ${tare_min_g}f && fabsf(raw) <= ${tare_zero_g}f) {
+              id(w_offset) += before - raw;
+              id(w_bad_since) = 0;
+              id(flow_ignore_until) = now + ${tare_flow_ignore_ms};
+              ESP_LOGI("shot", "Scale tared at %.1f g: counting on from there", id(w_good));
+            }
+          }
+          const float w = std::isnan(raw) ? NAN : raw + id(w_offset);
           bool lost = false;  // cup lifted off, or readings implausible for 2 s
           if (!std::isnan(w)) {
             const float g = id(w_good);
@@ -817,7 +840,8 @@ interval:
           const bool scale_ok = !std::isnan(id(scale).weight());
           const float net_w = scale_ok && !std::isnan(id(w_good)) && !std::isnan(id(w_ref))
                                   ? id(w_good) - id(w_ref) : NAN;
-          const float flow = scale_ok ? id(scale).flow() : NAN;
+          const bool flow_ok = (int32_t) (millis() - id(flow_ignore_until)) >= 0;  // not just after a tare
+          const float flow = scale_ok && flow_ok ? id(scale).flow() : NAN;
           // Pressure estimate (pump_curve.h, shared with the offline shot simulator).
           static esphome::psm_pump::PressureEstimator est("${pump_curve}", ${pressure_smoothing_s}f,
                                                           ${pressure_min_power}f, ${pressure_min_weight_g}f);

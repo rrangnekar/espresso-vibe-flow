@@ -87,7 +87,10 @@ on it.
 ## Scale (`bookoo_scale`)
 The Bookoo Themis Mini connects over BLE, found by its name prefix `BOOKOO_SC`, and reconnects on
 its own. It's tared at the button press. Implausible readings (bumps, presses, a lifted cup) are
-filtered out. The history records the weight at the last pump stroke and again once the drips
+filtered out. A tare on the scale during the shot or the drips (its button, or its auto mode) shows
+as a jump to about 0 g from at least 3 g; the firmware keeps a running offset so the cup weight
+counts on from before it, and ignores the scale's flow for 1.5 s so the tare's dip can't fire a flow
+trigger. A lifted cup reads negative instead (the press tared with the cup on). The history records the weight at the last pump stroke and again once the drips
 settle. The difference is drip, which depends on the basket and is shown for information only.
 
 ## Shot history (`shot_log`)

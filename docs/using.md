@@ -159,8 +159,8 @@ tares the scale. Other scales use different protocols and would each need their 
 following `firmware/components/bookoo_scale/`.
 
 The Bambino has no 3-way valve, so the puck keeps dripping after the pump stops (5 to 8 g is typical). The history waits until the weight has been stable for 5 s, up to 90 s, before logging the
-yield. Bumps during the shot are ignored, and if the weight rises less than 3 g the grams are left
-blank.
+yield. Bumps during the shot are ignored. Taring the scale mid-shot is fine too: the weight carries
+on from where it was. If the weight rises less than 3 g, the grams are left blank.
 
 ## Estimated pressure
 There's no pressure sensor, so *Estimated pressure* is worked out from the scale flow, the pump
