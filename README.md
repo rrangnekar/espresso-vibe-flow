@@ -88,6 +88,10 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
 
 For the optional desk test you also need a jumper wire, an LED and a 220/330 Ω resistor.
 
+**Enclosure:** a 3D-printable box for the dimmer and the ESP32 is included in [`enclosure/`](enclosure/)
+(STLs, printing and fitting guide). It holds Ideal In-Sure push-in connectors for the splices in
+place of lever connectors, and has its own short parts list.
+
 ## Wiring
 ![Wiring diagram](docs/wiring.svg)
 
@@ -166,7 +170,6 @@ reaches its own volumetric target. Even at its lowest setting the firmware lets 
 0.5 s, so the machine always sees a running shot.
 
 ## Work in progress and next steps
-- A 3D-printable enclosure for the ESP32, the dimmer and the WAGOs is in progress.
 - Flow-hold steps, which adjust the power to hold a target flow from the scale.
 - More machines with a vibratory pump. Each needs a machine file and its zero-cross measurements
   (see [Adding a machine](docs/adding-a-machine.md)).
@@ -183,6 +186,7 @@ Suggestions and contributions are welcome.
 | [Adding a machine](docs/adding-a-machine.md) | Measuring and supporting another machine |
 | [Machine notes](docs/machines/) | Quirks and measurements per machine |
 | [Design notes](docs/DESIGN.md) | How the firmware works inside, and why |
+| [Enclosure](enclosure/README.md) | The 3D-printable box: STLs, printing, fitting the boards and splices, wiring inside |
 | [DISCLAIMER.md](DISCLAIMER.md) | Use at your own risk |
 
 `CLAUDE.md` is project context for Claude Code.

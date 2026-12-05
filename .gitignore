@@ -5,8 +5,16 @@ firmware/secrets.yaml
 firmware/.esphome/
 firmware/tests/sim-data.js
 
-# Local only
-enclosure/
+# Enclosure: only the printable parts, their guide and the renders are tracked
+enclosure/*
+!enclosure/README.md
+!enclosure/stl_base.stl
+!enclosure/stl_lid.stl
+!enclosure/stl_bridge.stl
+!enclosure/render_closed_front.png
+!enclosure/render_closed_back.png
+!enclosure/enclosure_spin_open.gif
+!enclosure/enclosure_spin_closed.gif
 
 # Python / tooling
 .venv/
