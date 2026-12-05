@@ -11,6 +11,8 @@ A Bluetooth scale is optional and everything works without one. However with a s
 > opening it. **The authors are not responsible or liable for any damage, loss, injury or other
 > untoward incident arising from the use of this project.** See [DISCLAIMER.md](DISCLAIMER.md).
 
+<img src="docs/installed-on-bambino.jpg" width="420" alt="EspressoVibeFlow installed beside a Breville Bambino: the ESP32 and dimmer in their printed enclosure, a Bluetooth scale on the drip tray">
+
 ## Why this project
 Full controller mods such as [GaggiMate](https://github.com/jniebuhr/gaggimate) are excellent, but
 they take over the whole machine, usually with a pressure sensor plumbed into the water path,
@@ -72,6 +74,8 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
   ([why](#why-shots-arent-stopped-automatically)).
 
 ![The device's web page: shot history with shot graphs, profile recipe and settings](docs/web-page.gif)
+
+<img src="docs/shot-history-phone.png" width="400" alt="Shot history on a phone: a Declining lever shot with grams per stage and its graph of pump power, flow and estimated pressure">
 
 ## What you need
 | Qty | Part | Notes |
