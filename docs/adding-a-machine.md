@@ -27,6 +27,7 @@ through unchanged. Turn on *Zero-cross logging* and watch the `zcdiag` lines, th
 | Full power | Width, one pulse per cycle | Set `zc_full_width_max` above them |
 | The machine's pre-infusion | Pattern and length | `typical_pre_infusion` and the handover mode |
 | Steam and hot water | How each one starts | `detect_*`, `steam_gap_ms`, `hot_water_*` |
+| Start of a shot | When steam is recognised, and when the first drops reach the cup | `scale_tare_delay_ms` (between the two) |
 | Right after a shot | Anything that looks like a new shot | `shot_restart_lockout_ms` |
 
 *Line pulses per second* must read 0 at idle. If *Shot running* stays on, leakage is getting through

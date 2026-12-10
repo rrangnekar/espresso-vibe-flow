@@ -154,8 +154,9 @@ Treat an imported profile as a starting point and adjust it after a shot or two.
 ## Bluetooth scale (optional)
 Without a scale steps run based on timed settings. The Bookoo Themis Mini is the
 only supported scale at the moment. It connects within a few seconds, with no pairing (must not be also paired to the phone app), and it
-reconnects by itself after sleeping. Put the cup on before pressing the button, since the press
-tares the scale. Other scales use different protocols and would each need their own component,
+reconnects by itself after sleeping. Put the cup on before pressing the button: about 1.5 s
+after the press, once it's clear this is a shot, the scale is tared and its timer started (any
+scale mode works). Steam and hot water leave the scale alone. Other scales use different protocols and would each need their own component,
 following `firmware/components/bookoo_scale/`.
 
 The Bambino has no 3-way valve, so the puck keeps dripping after the pump stops (5 to 8 g is typical). The history waits until the weight has been stable for 5 s, up to 90 s, before logging the

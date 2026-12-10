@@ -13,7 +13,7 @@ namespace bookoo_scale {
 
 namespace espbt = esphome::esp32_ble_tracker;
 
-/// Bookoo scale over BLE: live weight / flow / battery, plus tare+start-timer.
+/// Bookoo scale over BLE: live weight / flow / battery, plus tare and timer start for a shot.
 /// Found by advertised name prefix; reconnects on its own when the scale wakes up.
 class BookooScale : public Component, public ble_client::BLEClientNode, public espbt::ESPBTDeviceListener {
  public:
@@ -32,8 +32,9 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   void set_status_sensor(text_sensor::TextSensor *s) { this->status_sensor_ = s; }
   void set_low_battery(int pct) { this->low_battery_ = pct; }
 
-  /// Tare and start the scale's timer (Bookoo's recommended command 0x07). False if not connected.
-  bool tare();
+  /// Tare and start the scale's timer for a new shot, in any scale mode (see start_shot() in the .cpp).
+  /// Sent over ~0.5 s from loop(); the reading is checked ~1.5 s after the call. False if not connected.
+  bool start_shot();
   bool is_connected() const { return this->connected_; }
   /// Latest weight in grams (NAN if not connected or no data for 2 s).
   float weight() const;
@@ -44,6 +45,7 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   void parse_weight_(const uint8_t *d, uint16_t len);
   void set_connected_(bool c);
   void publish_status_();
+  void run_shot_start_();
 
   std::string name_prefix_;
   bool address_found_{false};
@@ -56,6 +58,8 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   int battery_{-1};
   uint32_t last_data_ms_{0};
   uint32_t last_publish_ms_{0};
+  uint32_t shot_start_ms_{0};  // when start_shot() was called
+  uint8_t shot_start_step_{0}; // 0 = idle; 1..3 = next command to send; 4 = check the reading
   float published_weight_{NAN};
   float published_flow_{NAN};
 

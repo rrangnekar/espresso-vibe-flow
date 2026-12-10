@@ -7,7 +7,7 @@
 # A machine file must set: machine_name, typical_pre_infusion, mains_frequency,
 #   zc_valid_width_min, zc_valid_width_max, zc_full_width_max, shot_start_pulses,
 #   shot_start_max_gap, detect_steam, steam_gap_ms, detect_hot_water, hot_water_full_ms,
-#   hot_water_max_pi_pulses, shot_restart_lockout_ms, default_handover_mode,
+#   hot_water_max_pi_pulses, shot_restart_lockout_ms, scale_tare_delay_ms, default_handover_mode,
 #   default_handover_time, default_min_pump_power, pump_model, pump_curve
 #   (see machines/_template.yaml)
 # A device file must set: device_name, friendly_name, fallback_ap_ssid, board, gate_pin,
@@ -132,7 +132,8 @@ shot_log:
 # Bookoo Themis Mini scale over Bluetooth. Found by name (BOOKOO_SC...), so no MAC is needed:
 # the ble_client below starts with a placeholder address that bookoo_scale fills in.
 # The scale is OPTIONAL: without it everything works the same; the history just shows no grams.
-# The ESP32 tares the scale (and starts its timer) when the cup button is pressed, and the
+# The ESP32 tares the scale (and starts its timer) once a pump call is known to be a shot,
+# scale_tare_delay_ms after the button press (steam and hot water leave the scale alone), and the
 # weight at the end of the shot goes into the shot history.
 # ---------------------------------------------------------------------------
 esp32_ble_tracker:
@@ -257,6 +258,9 @@ globals:
     initial_value: "NAN"
   - id: w_offset           # added to scale readings: the weight lost to tares on the scale during the shot
     type: float
+    initial_value: "0"
+  - id: tare_sent_ms       # millis() when the shot's tare went to the scale, 0 = not yet
+    type: uint32_t
     initial_value: "0"
   - id: flow_ignore_until  # millis() until which scale flow is ignored (just after such a tare)
     type: uint32_t
@@ -556,8 +560,8 @@ binary_sensor:
           id(shot_history).trace_begin();
           id(power_sum) = 0;
           id(power_n) = 0;
-          // Cup on the scale before pressing: tare now, so the history shows net coffee.
-          // A new shot before the last one's drips settled: keep the last one's weight so far.
+          // Cup on the scale before pressing: it is tared once this is known to be a shot (the
+          // 250 ms interval below), so the history shows net coffee. A new shot before the last one's drips settled: keep the last one's weight so far.
           if (id(settle_shot) != 0) {
             id(shot_history).set_final_grams(id(settle_shot), id(w_good));
             id(settle_shot) = 0;
@@ -568,7 +572,7 @@ binary_sensor:
           id(w_ref) = NAN;
           id(w_offset) = 0;
           id(w_bad_since) = 0;
-          if (!id(scale).tare()) ESP_LOGI("shot", "Scale not connected: no weight for this shot");
+          id(tare_sent_ms) = 0;
     on_release:
       - lambda: |-
           if (id(is_steam) || id(is_hot_water))
@@ -761,14 +765,22 @@ interval:
           const bool flow_ok = (int32_t) (millis() - id(flow_ignore_until)) >= 0;  // not just after a tare
           id(shot_history).trace_sample(id(pump).get_level_pct(), flow_ok ? id(scale).flow() : NAN, id(est_bar));
 
-  # Cup weight: from 1 s after the button press (the tare has landed) until the drips settle.
+  # Tare once the pump call is known to be a shot, then track the cup weight from 1.5 s after the
+  # tare (it has landed) until the drips settle.
   - interval: 250ms
     then:
       - lambda: |-
-          const bool espresso = id(shot_running).state && !id(is_steam) && !id(is_hot_water);
-          const bool in_shot = espresso && millis() - id(shot_start_ms) >= 1000;
-          if (!in_shot && id(settle_shot) == 0) return;
           const uint32_t now = millis();
+          const bool espresso = id(shot_running).state && !id(is_steam) && !id(is_hot_water);
+          // Not while the pump is between steam bursts: steam is only recognised at the next one.
+          if (espresso && id(tare_sent_ms) == 0 && now - id(shot_start_ms) >= ${scale_tare_delay_ms}u &&
+              id(pump).ms_since_valid() <= ${steam_gap_ms}u) {
+            id(tare_sent_ms) = now;
+            id(flow_ignore_until) = now + 500 + ${tare_flow_ignore_ms};  // the jump to 0 isn't coffee flow
+            if (!id(scale).start_shot()) ESP_LOGI("shot", "Scale not connected: no weight for this shot");
+          }
+          const bool in_shot = espresso && id(tare_sent_ms) != 0 && now - id(tare_sent_ms) >= 1500;
+          if (!in_shot && id(settle_shot) == 0) return;
           const float raw = id(scale).weight();
           // Tare on the scale itself (its button or auto mode): the reading jumps to ~0 from a real weight.
           // A lifted cup reads negative instead (the press tared with the cup on). Count on from before it.

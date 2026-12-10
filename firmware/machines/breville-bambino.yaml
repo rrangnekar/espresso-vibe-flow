@@ -32,6 +32,8 @@ substitutions:
                                    # = hot water (a shot always starts with ~8 s of them)
   shot_restart_lockout_ms: "3000"  # ignore a new shot this soon after one ends (the
                                    # after-shot transient looks like pre-infusion for ~1.5 s)
+  scale_tare_delay_ms: "1500"      # tare the scale this long after the press, once steam (next
+                                   # burst ~1 s later) is ruled out; coffee only comes after ~8 s
 
   # ---- Pump ---------------------------------------------------------------------
   default_min_pump_power: "10"     # % raw: lowest power with steady flow through a puck

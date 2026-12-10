@@ -13,6 +13,11 @@ static const uint8_t TYPE_COMMAND = 0x0A;
 static const uint8_t TYPE_WEIGHT = 0x0B;
 static const uint32_t PUBLISH_MS = 250;     // live values to the web page / HA at 4 Hz
 static const uint32_t STALE_MS = 2000;       // no packet for this long = no weight
+static const uint8_t CMD_STOP_TIMER = 0x05;
+static const uint8_t CMD_TARE_AND_START = 0x07;
+static const uint32_t CMD_SPACING_MS = 250;  // between the shot-start commands
+static const uint32_t CHECK_AFTER_MS = 1500; // the reading should be ~0 by now
+static const float TARE_ZERO_G = 1.0f;
 
 bool BookooScale::parse_device(const ble_device_base::ESPBTDevice &device) {
   if (this->address_found_)
@@ -110,6 +115,7 @@ void BookooScale::parse_weight_(const uint8_t *d, uint16_t len) {
 
 void BookooScale::loop() {
   const uint32_t now = millis();
+  this->run_shot_start_();
   if (now - this->last_publish_ms_ < PUBLISH_MS)
     return;
   this->last_publish_ms_ = now;
@@ -135,11 +141,47 @@ float BookooScale::weight() const {
   return this->weight_;
 }
 
-bool BookooScale::tare() {
-  if (!this->send_command_(0x07))
+// A new shot: stop, then tare + start twice. Per Bookoo's protocol this zeroes the scale and starts
+// its timer in every mode: timing mode (stop is ignored unless running; tare + start resets and
+// restarts), weight mode (tare only), and auto mode, where tare + start is ignored while the last
+// shot is still "running": stop ends it, the first tare + start returns from "done" to "ready",
+// the second starts the timer (it is ignored if the first already did).
+bool BookooScale::start_shot() {
+  if (!this->connected_ || this->command_handle_ == 0)
     return false;
-  ESP_LOGI(TAG, "Tare + start timer");
+  this->shot_start_ms_ = millis();
+  this->shot_start_step_ = 1;
+  this->run_shot_start_();
   return true;
+}
+
+void BookooScale::run_shot_start_() {
+  if (this->shot_start_step_ == 0)
+    return;
+  const uint32_t since = millis() - this->shot_start_ms_;
+  const uint8_t step = this->shot_start_step_;
+  if (step <= 3) {
+    if (since < (step - 1) * CMD_SPACING_MS)
+      return;
+    if (!this->send_command_(step == 1 ? CMD_STOP_TIMER : CMD_TARE_AND_START)) {
+      this->shot_start_step_ = 0;  // disconnected: the shot has no weight anyway
+      return;
+    }
+    if (step == 3)
+      ESP_LOGI(TAG, "Shot start: stop, tare + start timer sent");
+    this->shot_start_step_++;
+    return;
+  }
+  if (since < CHECK_AFTER_MS)
+    return;
+  this->shot_start_step_ = 0;
+  const float w = this->weight();
+  if (std::isnan(w))
+    ESP_LOGW(TAG, "Shot start: no reading from the scale to check the tare");
+  else if (std::fabs(w) > TARE_ZERO_G)
+    ESP_LOGW(TAG, "Shot start: scale reads %.1f g, the tare didn't take (counting on from there)", w);
+  else
+    ESP_LOGI(TAG, "Shot start: scale tared (%.1f g)", w);
 }
 
 bool BookooScale::send_command_(uint8_t cmd, uint8_t d1, uint8_t d2) {

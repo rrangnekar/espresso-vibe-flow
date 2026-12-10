@@ -86,7 +86,11 @@ on it.
 
 ## Scale (`bookoo_scale`)
 The Bookoo Themis Mini connects over BLE, found by its name prefix `BOOKOO_SC`, and reconnects on
-its own. It's tared at the button press. Implausible readings (bumps, presses, a lifted cup) are
+its own. It's tared `scale_tare_delay_ms` (machine file) after the button press, once the pump call
+isn't steam or hot water: stop timer, then tare + start twice, which zeroes it and starts the timer in
+timing, weight and auto mode (auto mode ignores a lone tare + start while it still counts the last
+shot as running or done). About 1.5 s later the reading is checked and a warning is logged if it
+isn't ~0 g; the cup weight is tracked from then. Implausible readings (bumps, presses, a lifted cup) are
 filtered out. A tare on the scale during the shot or the drips (its button, or its auto mode) shows
 as a jump to about 0 g from at least 3 g; the firmware keeps a running offset so the cup weight
 counts on from before it, and ignores the scale's flow for 1.5 s so the tare's dip can't fire a flow
