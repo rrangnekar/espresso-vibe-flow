@@ -1,13 +1,13 @@
 # =============================================================================
-# DEVICE (example): temperature control on a DeLonghi ECP3630. No dimmer, no scale.
+# DEVICE: DeLonghi ECP3630. Temperature, heater control, switch and OLED. No dimmer, no scale.
 # ESP32 + MAX31855 with a K-type probe, SSR for the heater, Brew/Off/Steam switch, OLED.
 # Wiring: docs/machines/delonghi-ecp3630.md
 # =============================================================================
 
 substitutions:
-  device_name: delonghi-ecp
-  friendly_name: EspressoVibeFlow ECP
-  fallback_ap_ssid: "EspressoVibeFlow Setup"
+  device_name: delonghi-ecp3630
+  friendly_name: EspressoVibeFlow ${machine_name}
+  fallback_ap_ssid: "EspressoVibeFlow ECP3630"
   board: esp32dev
 
   # Pins, as wired. None of them clash with the dimmer's (GPIO18 and GPIO19).

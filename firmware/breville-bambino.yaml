@@ -1,5 +1,6 @@
 # =============================================================================
-# DEVICE (example): flow profiling on a Breville Bambino. No temperature control: the machine has its own.
+# DEVICE: Breville Bambino. Flow profiling, scale and history. No temperature control: the machine has its own.
+# Notes: docs/machines/breville-bambino.md
 # ESP32 + RobotDyn AC dimmer (Z-C / DIM version) in series with the machine's pump.
 #
 #   Dimmer VCC -> ESP32 3V3 (not 5V) | GND -> GND | Z-C -> ${zc_pin} | DIM -> ${gate_pin}
@@ -17,9 +18,9 @@
 
 substitutions:
   # ---- Device -----------------------------------------------------------------
-  device_name: bambino-pump
-  friendly_name: EspressoVibeFlow
-  fallback_ap_ssid: "EspressoVibeFlow Setup"
+  device_name: breville-bambino
+  friendly_name: EspressoVibeFlow ${machine_name}
+  fallback_ap_ssid: "EspressoVibeFlow Bambino"
   board: esp32dev
 
   # ---- Hardware ---------------------------------------------------------------

@@ -8,7 +8,7 @@ electronics: one knob switches everything. The mod replaces the thermostats with
 the ESP32. A pump dimmer can be added.
 
 Values are in the [machine file](../../firmware/machines/delonghi-ecp3630.yaml), and
-[`delonghi-ecp.yaml`](../../firmware/delonghi-ecp.yaml) is the device file.
+[`delonghi-ecp3630.yaml`](../../firmware/delonghi-ecp3630.yaml) is the device file.
 
 | Feature | State |
 |---|---|
@@ -70,7 +70,7 @@ What's different afterwards:
 
 ## Adding the pump dimmer
 Brown (knob 4 back) goes to the dimmer's L-IN, L-OUT to the pump, and the dimmer's N to the pump's
-other wire. Logic pins are as on every other machine (see the [README](../../README.md#wiring)).
+other wire. Logic pins are as on every other machine (see [Flow profiling](../flow-profiling.md#wiring)).
 Uncomment `flow` in the device file.
 
 The knob switches the pump directly and there's no pre-infusion, so the handover is set to *Off* and

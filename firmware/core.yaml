@@ -73,6 +73,7 @@ captive_portal:
 web_server:
   port: ${web_server_port}
   version: 3
+  js_include: "web/page.js"        # title and layout; with flow.yaml also the profile cards, graphs and history
   # Each entity picks its section and position with `web_server: { sorting_group_id, sorting_weight }`.
   # The page has built-in "Configuration" (weight 1) and "Diagnostic" (2) sections and ignores the
   # weight of a group with the same name, so a feature's own section must be below 1.

@@ -57,7 +57,7 @@ changes a shot. `/profiles.json` carries it per profile (`rec`) for the page's s
 the stored profile is selected again; picking a profile by hand in between cancels the return.
 `/profiles.json` reports the pending return (`flush_to`) for the subheading.
 
-The import (`web/profiles.js`, between the converter markers, tested by `tests/convert_test.js`)
+The import (`web/page.js`, between the converter markers, tested by `tests/convert_test.js`)
 reads Decent (JSON, or the older Tcl list format) and GaggiMate JSON in the browser and turns it
 into a recipe. Pressure targets map to
 power linearly up to 9 bar and flow targets up to 2 ml/s; weight and flow exits become triggers;
@@ -136,7 +136,7 @@ A restart turns the heater off, so the Wi-Fi restart in `core.yaml` waits while 
 a fault is showing.
 
 ## Web page and entities
-`web/profiles.js` puts the Live shot chart just above ESPHome's Shot section and the Shot history
+`web/page.js` puts the Live shot chart just above ESPHome's Shot section and the Shot history
 box right after it (inside the entity table's shadow DOM, kept in place by a MutationObserver) the selected profile's graph and step table right after the *Profile recipe* row, and a Recipe syntax box at the bottom. The graph is redrawn soon after the page's event stream reports a change to the profile, recipe, minimum or handover.
 On the page, a grid of profile cards (name, recommendation and a small power curve) replaces ESPHome's
 *Shot profile* dropdown, which stays in Home Assistant; the cards take new names from `/profiles.json`,

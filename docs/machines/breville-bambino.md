@@ -1,9 +1,31 @@
 # Breville Bambino (BES450)
 
-The US model runs on 120 V / 60 Hz and has an Ulka EP5FM vibratory pump, whose datasheet curve
-gives *Estimated pressure*.
-Its values are in the [machine file](../../firmware/machines/breville-bambino.yaml), and
-[`bambino-pump.yaml`](../../firmware/bambino-pump.yaml) is an example device file for it.
+> ⚠️ **Mains voltage. Use at your own risk.** Unplug the machine before opening it. See
+> [DISCLAIMER.md](../../DISCLAIMER.md).
+
+US model, 120 V / 60 Hz, with a thermojet heater and an Ulka EP5FM vibratory pump, whose datasheet
+curve gives *Estimated pressure*. A control board runs the pump, the heater and the buttons. The mod
+adds a dimmer in series with the pump.
+
+Values are in the [machine file](../../firmware/machines/breville-bambino.yaml), and
+[`breville-bambino.yaml`](../../firmware/breville-bambino.yaml) is the device file.
+
+| Feature | State |
+|---|---|
+| Pump dimmer, profiles, scale, history | In use on this machine |
+| Temperature, heater control, switch, OLED | Not used. The machine controls its own temperature |
+
+<img src="breville-bambino-installed.jpg" width="420" alt="EspressoVibeFlow installed beside a Breville Bambino: the ESP32 and dimmer in their printed enclosure, a Bluetooth scale on the drip tray">
+
+## What changes
+Only the pump's two wires, as in the [flow profiling diagram](../flow-profiling-wiring.svg):
+
+1. The control board's switched pump wire goes to the dimmer's L-IN instead of the pump.
+2. L-OUT goes to the pump.
+3. The pump's other wire stays connected and is also joined to the dimmer's N.
+
+The buttons, pre-infusion, steam and hot water keep working as before. If the ESP32 has no power, the
+pump doesn't run. Parts and details are in [Flow profiling](../flow-profiling.md).
 
 ## Quirks, and the settings that handle them
 - The pump switch leaks at idle. A meter shows about 120 V on the pump wire with the pump off,

@@ -1,0 +1,55 @@
+# =============================================================================
+# DEVICE: template. Copy to <brand>-<model>.yaml, e.g. gaggia-classic.yaml.
+#
+# 1. Name the device and your machine file.
+# 2. Keep the feature lines you want and delete the others.
+# 3. Keep the pins for those features.
+# Steps: README.md, "Make a build for your machine".
+# =============================================================================
+
+substitutions:
+  device_name: brand-model                              # web page: http://brand-model.local
+  friendly_name: EspressoVibeFlow ${machine_name}       # page title and Home Assistant
+  fallback_ap_ssid: "EspressoVibeFlow Setup"            # up to 32 characters
+  board: esp32dev
+
+  # flow
+  gate_pin: GPIO19                 # dimmer DIM
+  zc_pin: GPIO18                   # dimmer Z-C
+  zc_edge: RISING                  # RISING or FALLING edge of the Z-C pulse
+  default_profile: "Stock profile"
+  default_manual_power: "100"      # % of full power
+  default_shot_end_delay: "2.0"    # s with the pump off before a shot counts as over
+
+  # temperature
+  temp_clk_pin: GPIO16             # MAX31855 CLK
+  temp_do_pin: GPIO5               # MAX31855 DO
+  temp_cs_pin: GPIO15              # MAX31855 CS
+
+  # heater
+  ssr_pin: GPIO17                  # SSR, through a transistor
+
+  # mode-switch
+  switch_brew_pin: GPIO4
+  switch_steam_pin: GPIO21
+
+  # oled
+  oled_sda_pin: GPIO22
+  oled_scl_pin: GPIO23
+
+packages:
+  machine: !include machines/_template.yaml             # your copy: machines/<brand>-<model>.yaml
+  core: !include core.yaml                              # always
+
+  # Pump
+  flow: !include features/flow.yaml                     # dimmer and shot profiles
+  scale: !include features/scale.yaml                   # Bluetooth scale. Needs flow
+  history: !include features/history.yaml               # shot history and live chart. Needs flow
+
+  # Boiler
+  temperature: !include features/temperature.yaml       # boiler temperature
+  heater: !include features/heater.yaml                 # brew and steam control. Needs temperature
+  mode_switch: !include features/mode-switch.yaml       # Brew / Off / Steam switch. Needs heater
+
+  # Display
+  oled: !include features/oled.yaml

@@ -476,7 +476,7 @@ inline void ProfileRecipeText::control(const std::string &value) {
     this->parent_->set_selected_recipe(value);
 }
 
-/// Serves GET /profiles.json on the device's web server (used by web/profiles.js).
+/// Serves GET /profiles.json on the device's web server (used by web/page.js).
 class ProfilesHandler : public AsyncWebHandler, public Component {
  public:
   ProfilesHandler(web_server_base::WebServerBase *base, ShotProfileSelect *select) : base_(base), select_(select) {}

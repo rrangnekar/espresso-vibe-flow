@@ -50,7 +50,6 @@ esphome:
         - lambda: "id(profile_select).set_flush_to(id(flush_prev));"  # a flush still pending from before a restart
 
 web_server:
-  js_include: "web/profiles.js"    # profile cards, graphs, recipe help; charts and history with history.yaml
   sorting_groups:
     - { id: grp_shot,    name: "Shot",    sorting_weight: -10 }
     - { id: grp_profile, name: "Profile", sorting_weight: 0 }    # the selected profile: name, recipe, graph

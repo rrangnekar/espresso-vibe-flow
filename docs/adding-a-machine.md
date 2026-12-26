@@ -16,10 +16,11 @@ need the values for the features you use:
 ```bash
 cd firmware
 cp machines/_template.yaml machines/<brand>-<model>.yaml
-cp bambino-pump.yaml <your-device>.yaml
+cp _template.yaml <brand>-<model>.yaml
 ```
 In the device file, change `device_name`, `friendly_name`, the pins and the `machine:` package path, and
-keep the feature lines you want. `delonghi-ecp.yaml` is the example for temperature control.
+keep the feature lines you want. `breville-bambino.yaml` is a finished example
+for flow profiling and `delonghi-ecp3630.yaml` for temperature control.
 
 ## 2. Measure the zero-cross signal
 [How the zero-cross pulses work](zero-cross.md) explains what you're looking at.
@@ -48,7 +49,7 @@ the valid window.
 
 ## 4. Calibrate and check
 1. Calibrate *Minimum pump power* (see
-   [Testing and first setup](../README.md#testing-and-first-setup)) and put the value in
+   [Testing and first setup](flow-profiling.md#testing-and-first-setup)) and put the value in
    `default_min_pump_power`.
 2. Make sure pauses and low power don't trip a flow-meter or pressure error on the machine.
 3. Pull blank shots, then real ones, and check that steam and hot water are recognised and left alone.

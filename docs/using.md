@@ -1,4 +1,4 @@
-# Using EspressoVibeFlow
+# Using flow profiling
 
 > ⚠️ **Use at your own risk.** This involves a machine on mains voltage. The authors are not
 > responsible or liable for any damage, loss, injury or other incident. See [DISCLAIMER.md](../DISCLAIMER.md).
@@ -13,12 +13,12 @@ This page covers flow profiling, with the Breville Bambino as the example. For t
 2. Once the Bambino reaches steady full power (for *Handover time*), the ESP32 takes over and runs
    the selected profile step by step.
 3. The last step holds until you press the button again or the Bambino reaches its volumetric target.
-   The ESP32 never stops a shot ([why](../README.md#why-shots-arent-stopped-automatically)).
+   The ESP32 never stops a shot ([why](flow-profiling.md#why-shots-arent-stopped-automatically)).
 4. Steam and hot water are recognised within about a second and passed through to the machine for control.
 5. The shot is added to the history.
 
 ## The web page and Home Assistant
-The web page (`http://bambino-pump.local`) shows, from top to bottom, Live shot, Shot, Shot history,
+The web page (`http://breville-bambino.local`) shows, from top to bottom, Live shot, Shot, Shot history,
 Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
 selected shot profile's name and its recommendation under it. Home Assistant gets the same entities. Parts of the page whose feature isn't in the build are left out. Every change
 is saved to flash within 5 s.
@@ -55,7 +55,7 @@ A few that need explaining:
   shot end delay) back to its defaults. Profiles, recipes, names and Manual power are kept.
 - *Minimum pump power* doesn't let any recipe drop the power below it; 0 is still a pause. *Manual
   power* isn't limited by it. Calibrate it once with a puck (see
-  [Testing and first setup](../README.md#testing-and-first-setup)).
+  [Testing and first setup](flow-profiling.md#testing-and-first-setup)).
 - *Line pulses per second* is 0 at idle, about 120 during the Bambino's pre-infusion and about 60
   at full power.
 

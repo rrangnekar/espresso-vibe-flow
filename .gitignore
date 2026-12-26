@@ -1,5 +1,5 @@
 # Secrets (copy firmware/secrets.yaml.example)
-firmware/secrets.yaml
+firmware/secrets*.yaml
 
 # ESPHome build output
 firmware/.esphome/

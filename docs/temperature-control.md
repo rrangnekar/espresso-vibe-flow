@@ -4,7 +4,7 @@
 > responsible or liable for any damage, loss, injury or other incident. See [DISCLAIMER.md](../DISCLAIMER.md).
 
 For machines with a boiler and simple thermostats. Machines that already control temperature
-electronically, such as the Bambino, don't need this. There are four features, all optional:
+electronically, such as the Breville Bambino, don't need this. There are four features, all optional:
 
 | Feature | Adds | Needs |
 |---|---|---|

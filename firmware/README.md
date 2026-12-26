@@ -12,7 +12,7 @@ This page is for changing or extending the firmware. Building the hardware and i
 | Core | `core.yaml` | What every build needs: Wi-Fi, web page, Home Assistant, updates, logging. Controls nothing by itself |
 | Features | `features/*.yaml` | One file per optional feature, with its entities, logic and generic tuning. No machine values |
 | Machine | `machines/<machine>.yaml` | Everything that depends on the machine, as substitutions. Start from `machines/_template.yaml` |
-| Device | e.g. `bambino-pump.yaml`, `delonghi-ecp.yaml` | Your device's name, pins, defaults and list of features. Includes the others as packages |
+| Device | e.g. `breville-bambino.yaml`, `delonghi-ecp3630.yaml`. Start from `_template.yaml` | Your device's name, pins, defaults and list of features. Includes the others as packages |
 
 The device file overrides the rest. Each feature lists the machine values it needs at its top, and
 `esphome config` fails if one is missing.
@@ -42,7 +42,7 @@ Features work together without depending on each other:
 | `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
 | `components/shot_log/` | Shot history (last 20 shots) and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` (`n=live` for the shot running now) |
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
-| `web/profiles.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
+| `web/page.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
 | `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |
 | `shared_state.h`, `screen_timer.h` | What features tell each other, and the OLED's off timer |
 | `bench.yaml`, `bench-test.yaml` | A bench device that simulates a machine on your desk (no mains, no dimmer), and the package it adds |
@@ -56,9 +56,9 @@ Features work together without depending on each other:
 ## Building and tests
 ```bash
 cd firmware
-../.venv/bin/esphome config bambino-pump.yaml        # validate
-../.venv/bin/esphome compile bambino-pump.yaml
-../.venv/bin/esphome run bambino-pump.yaml --device <IP>
+../.venv/bin/esphome config breville-bambino.yaml        # validate
+../.venv/bin/esphome compile breville-bambino.yaml
+../.venv/bin/esphome run breville-bambino.yaml --device <IP>
 g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
 g++ -std=c++17 -o /tmp/ht tests/heater_test.cpp && /tmp/ht
 node tests/convert_test.js
@@ -66,7 +66,7 @@ tests/check_builds.sh                                 # every mix of features
 ```
 The parser, runner, pump curve and heater are plain C++, so the host tests run without ESPHome. Before
 flashing a device that's in use, check that *Shot running* is off and *Heater status* is Off, because
-the reboot cuts the pump and turns the heater off. Using the IP address instead of `bambino-pump.local` avoids a 5 s mDNS
+the reboot cuts the pump and turns the heater off. Using the IP address instead of `breville-bambino.local` avoids a 5 s mDNS
 delay on macOS.
 
 ## Simulating a shot
@@ -82,7 +82,7 @@ g++ -std=c++17 -o /tmp/shot_sim tests/shot_sim.cpp
 ```
 `--help` lists the options (minimum power, the machine's pre-infusion, puck, lag, no scale, pump
 curve). `tests/sim_view.html` shows the result as a Shot history row with its graph, drawn by
-`web/profiles.js`. The model is rough, so use it to check how a recipe behaves rather than to
+`web/page.js`. The model is rough, so use it to check how a recipe behaves rather than to
 predict a real shot.
 
 ## Bench device
