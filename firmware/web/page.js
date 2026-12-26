@@ -262,7 +262,7 @@
   var FLUSH = "";   // a pending Flush goes back to this profile after the next shot (/profiles.json)
   var HISTORY = false;  // the build has features/history.yaml (/profiles.json): show the chart and history boxes
   var MACHINE = "Machine";  // espresso machine name, from the device's friendly name "<project> <machine>"
-  var FLOW = true;   // false once /profiles.json is missing: a build without features/flow.yaml
+  var FLOW = true;   // false when the page has no Shot section: a build without features/flow.yaml
   var HEATER = "";   // Heater status, the subheading of a build without profiles
 
   // Same styles for both boxes: added to the page and to ESPHome's entity-table shadow root.
@@ -1005,7 +1005,8 @@
       if (HISTORY) drawShots();
       place();
     }).catch(function (e) {
-      if (/ 404$/.test(e.message)) {
+      var root = tableRoot(), heads = root ? [].slice.call(root.querySelectorAll(".tab-header")) : [];
+      if (heads.length && !heads.some(function (h) { return h.textContent.trim() === HISTORY_AFTER; })) {
         FLOW = false;
         return entity(encodeURI("text_sensor/Heater status")).then(function (v) { if (v && !HEATER) HEATER = v; layout(); });
       }
