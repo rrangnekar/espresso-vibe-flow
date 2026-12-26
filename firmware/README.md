@@ -21,7 +21,8 @@ The device file overrides the rest. Each feature lists the machine values it nee
 | File | Needs | Adds |
 |---|---|---|
 | `flow.yaml` | | Pump dimmer, shot profiles, shot detection and handover |
-| `scale.yaml` | `flow` | Bookoo scale, weight triggers, estimated pressure |
+| `scale.yaml` | | Bookoo scale: weight, flow, tare button |
+| `shot-weight.yaml` | `flow`, `scale` | Automatic tare, weight triggers, grams, estimated pressure |
 | `history.yaml` | `flow` | Shot history, live chart |
 | `temperature.yaml` | | MAX31855 boiler temperature |
 | `heater.yaml` | `temperature` | SSR heater control |
@@ -44,10 +45,11 @@ Features work together without depending on each other:
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
 | `web/page.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
 | `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |
-| `shared_state.h`, `screen_timer.h` | What features tell each other, and the OLED's off timer |
+| `shared_state.h`, `screen_timer.h`, `weight_hold.h` | What features tell each other, the OLED's off timer and the last cup weight |
 | `bench.yaml`, `bench-test.yaml` | A bench device that simulates a machine on your desk (no mains, no dimmer), and the package it adds |
 | `tests/parser_test.cpp` | Host test for the recipe parser, step runner, recommendation and pump curve |
 | `tests/heater_test.cpp`, `tests/boiler_model.h` | Host test for the heater, switch and screen timer against simulated boilers |
+| `tests/weight_hold_test.cpp` | Host test for the last cup weight, with a recorded shot |
 | `tests/check_builds.sh` | Validates the example devices and every mix of features |
 | `tests/convert_test.js` | Host test for the Decent and GaggiMate import (node) |
 | `tests/shot_sim.cpp`, `tests/sim_view.html` | Offline shot simulator, and a page that shows its result with the real web page code |
@@ -61,6 +63,7 @@ cd firmware
 ../.venv/bin/esphome run breville-bambino.yaml --device <IP>
 g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
 g++ -std=c++17 -o /tmp/ht tests/heater_test.cpp && /tmp/ht
+g++ -std=c++17 -o /tmp/wh tests/weight_hold_test.cpp && /tmp/wh
 node tests/convert_test.js
 tests/check_builds.sh                                 # every mix of features
 ```

@@ -13,7 +13,8 @@ Values are in the [machine file](../../firmware/machines/delonghi-ecp3630.yaml),
 | Feature | State |
 |---|---|
 | Temperature, heater control, switch, OLED | In use on this machine |
-| Pump dimmer, profiles, scale, history | Not fitted or measured yet. The pump values in the machine file are the template's |
+| Bluetooth scale | Optional. Works without a dimmer: weight, flow and a tare button, but no automatic tare or history |
+| Pump dimmer, profiles, history | Not fitted or measured yet. The pump values in the machine file are the template's |
 
 ![The DeLonghi ECP3630's web page: the boiler temperature climbing until Boiler ready comes on, then the settings](delonghi-ecp3630-web-page.gif)
 

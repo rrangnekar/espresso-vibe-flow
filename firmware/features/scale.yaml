@@ -1,35 +1,22 @@
 # =============================================================================
-# FEATURE: Bookoo Themis Mini scale over Bluetooth. Needs flow.yaml.
-# Adds cup weight and flow, weight and flow step triggers, and Estimated pressure.
-# Everything still works while the scale is off or away; steps then run on their times.
-#
-# The machine file must set: scale_tare_delay_ms, pump_curve ("" = no pressure estimate).
+# FEATURE: Bookoo Themis Mini scale over Bluetooth. Works alone: weight, flow, battery and a tare button.
+# Everything else still works while the scale is off or away. It connects to one device at a time.
+# With flow.yaml, add shot-weight.yaml to use the weight in shots.
 # =============================================================================
 
 substitutions:
-  # ---- Scale: cup weight filtering --------------------------------------------
-  settle_step_g: "0.3"            # drips: the weight must move less than this ...
-  settle_quiet_ms: "5000"         # ... for this long to count as settled
-  settle_max_ms: "90000"          # stop waiting for drips after this
-  weight_min_rise_g: "3.0"        # less than this during a shot = no cup on the scale
-  weight_rise_max_g: "3.0"        # per 0.25 s: a bigger jump is a bump or a press, not coffee
-  weight_drop_max_g: "0.5"        # per 0.25 s: a bigger drop is the cup lifted or a bump
-  tare_min_g: "3.0"               # a drop from at least this ...
-  tare_zero_g: "1.0"              # ... to within this of 0 is a tare on the scale (counted through)
-  tare_flow_ignore_ms: "1500"     # scale flow is ignored this long after such a tare
+  weight_hold: "30"               # s the display keeps the last shot time, and the cup weight once it is lifted or tared
 
-  # ---- Estimated pressure (from the machine file's pump_curve) ----------------
-  pressure_smoothing_s: "2.0"     # flow and power are averaged over about this long
-  pressure_min_power: "30.0"      # % raw: below this the estimate isn't shown (too rough)
-  pressure_min_weight_g: "1.0"    # no estimate until this much is in the cup (the puck is still wetting)
+esphome:
+  includes:
+    - weight_hold.h
 
-# ---------------------------------------------------------------------------
-# Bookoo Themis Mini scale over Bluetooth. Found by name (BOOKOO_SC...), so no MAC is needed:
-# the ble_client below starts with a placeholder address that bookoo_scale fills in.
-# The ESP32 tares the scale (and starts its timer) once a pump call is known to be a shot,
-# scale_tare_delay_ms after the button press (steam and hot water leave the scale alone), and the
-# weight at the end of the shot goes into the shot history.
-# ---------------------------------------------------------------------------
+web_server:
+  sorting_groups:
+    - { id: grp_scale, name: "Scale", sorting_weight: -11 }
+
+# Found by name (BOOKOO_SC...), so no MAC is needed: the ble_client below starts with a placeholder
+# address that bookoo_scale fills in.
 esp32_ble_tracker:
   scan_parameters:
     active: true          # the scale's name may only be in its scan response
@@ -45,192 +32,33 @@ bookoo_scale:
   ble_client_id: scale_client
   weight:
     name: "Scale weight"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 8 }
+    web_server: { sorting_group_id: grp_scale, sorting_weight: 2 }
   flow_rate:
     name: "Scale flow"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 9 }
+    web_server: { sorting_group_id: grp_scale, sorting_weight: 3 }
   battery_level:
     name: "Scale battery"
     web_server: { sorting_group_id: grp_diag, sorting_weight: 5 }
   status:
     name: "Scale"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 7 }
+    web_server: { sorting_group_id: grp_scale, sorting_weight: 1 }
   low_battery: 15          # % at or below which the status warns
 
-globals:
-  # Cup weight tracking. Without a 3-way valve (e.g. the Bambino) the puck keeps dripping after the
-  # pump stops: the history's Output is the weight once the drips stop. Readings that don't fit a cup
-  # filling up (bumps, presses, lifting the cup) are ignored. See the 250 ms interval.
-  - id: w_good             # last plausible weight, NAN = none yet
-    type: float
-    initial_value: "NAN"
-  - id: w_bad_since        # first of a run of implausible readings, 0 = none
-    type: uint32_t
-    initial_value: "0"
-  - id: w_ref              # weight the shot started from (first reading, or a new level the cup moved to)
-    type: float
-    initial_value: "NAN"
-  - id: w_offset           # added to scale readings: the weight lost to tares on the scale during the shot
-    type: float
-    initial_value: "0"
-  - id: tare_sent_ms       # millis() when the shot's tare went to the scale, 0 = not yet
-    type: uint32_t
-    initial_value: "0"
-  - id: flow_ignore_until  # millis() until which scale flow is ignored (just after such a tare)
-    type: uint32_t
-    initial_value: "0"
-  - id: settle_start_ms
-    type: uint32_t
-    initial_value: "0"
-  - id: settle_change_ms   # last time w_good moved by more than settle_step_g
-    type: uint32_t
-    initial_value: "0"
-  - id: settle_ref         # w_good at settle_change_ms
-    type: float
-    initial_value: "0"
-  - id: settling           # shot over, waiting for the drips to stop
-    type: bool
-    initial_value: "false"
-
-script:
-  - id: !extend shot_started
-    then:
-      - lambda: |-
-          if (id(settling)) id(cup_settled).execute(id(w_good));  // the last shot's drips hadn't settled: keep its weight so far
-          id(settling) = false;
-          id(w_good) = NAN;
-          id(w_ref) = NAN;
-          id(w_offset) = 0;
-          id(w_bad_since) = 0;
-          id(tare_sent_ms) = 0;
-  - id: !extend shot_ending
-    then:
-      - lambda: |-
-          // Scale on but nothing under the spout: the weight barely moved, so don't log it.
-          if (!std::isnan(id(stroke_g)) && id(stroke_g) - id(w_ref) < ${weight_min_rise_g}f) {
-            ESP_LOGI("shot", "Scale weight rose only %.1f g: no cup on the scale, grams not logged",
-                     id(stroke_g) - id(w_ref));
-            id(stroke_g) = NAN;
-            id(handover_g) = NAN;
-            id(w_good) = NAN;
-          }
-          if (flush) id(w_good) = NAN;
-          if (!std::isnan(id(w_good))) {  // now wait for the drips to stop
-            id(settling) = true;
-            id(settle_start_ms) = id(settle_change_ms) = millis();
-            id(settle_ref) = id(w_good);
-          }
-
-sensor:
-  # Rough pump pressure from scale flow, pump power and the machine file's pump curve.
-  # Only while the ESP32 runs the pump, with a scale, above pressure_min_power. Not a measurement.
+button:
   - platform: template
-    id: est_pressure
-    name: "Estimated pressure"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 10 }
-    icon: mdi:gauge-low
-    device_class: pressure
-    unit_of_measurement: bar
-    accuracy_decimals: 1
-    update_interval: ${sensor_interval_ms}ms
-    lambda: "return id(est_bar);"
-    filters:
-      - lambda: |-
-          static evf::SkipRepeats skip;
-          return skip(x);
+    id: tare_scale
+    name: "Tare scale"
+    web_server: { sorting_group_id: grp_scale, sorting_weight: 4 }
+    icon: mdi:scale
+    on_press:
+      - lambda: "id(scale).tare();"
 
 interval:
-  # Tare once the pump call is known to be a shot, then track the cup weight from 1.5 s after the
-  # tare (it has landed) until the drips settle.
   - interval: 250ms
     then:
       - lambda: |-
-          const uint32_t now = millis();
-          const bool espresso = id(shot_running).state && !id(is_steam) && !id(is_hot_water);
-          // Not while the pump is between steam bursts: steam is only recognised at the next one.
-          if (espresso && id(tare_sent_ms) == 0 && now - id(shot_start_ms) >= ${scale_tare_delay_ms}u &&
-              id(pump).ms_since_valid() <= ${steam_gap_ms}u) {
-            id(tare_sent_ms) = now;
-            id(flow_ignore_until) = now + 500 + ${tare_flow_ignore_ms};  // the jump to 0 isn't coffee flow
-            if (!id(scale).start_shot()) ESP_LOGI("shot", "Scale not connected: no weight for this shot");
-          }
-          const bool in_shot = espresso && id(tare_sent_ms) != 0 && now - id(tare_sent_ms) >= 1500;
-          if (!in_shot && !id(settling)) return;
-          const float raw = id(scale).weight();
-          // Tare on the scale itself (its button or auto mode): the reading jumps to ~0 from a real weight.
-          // A lifted cup reads negative instead (the press tared with the cup on). Count on from before it.
-          if (!std::isnan(raw) && !std::isnan(id(w_good))) {
-            const float before = id(w_good) - id(w_offset);  // last good reading, as the scale showed it
-            if (before >= ${tare_min_g}f && fabsf(raw) <= ${tare_zero_g}f) {
-              id(w_offset) += before - raw;
-              id(w_bad_since) = 0;
-              id(flow_ignore_until) = now + ${tare_flow_ignore_ms};
-              ESP_LOGI("shot", "Scale tared at %.1f g: counting on from there", id(w_good));
-            }
-          }
-          const float w = std::isnan(raw) ? NAN : raw + id(w_offset);
-          bool lost = false;  // cup lifted off, or readings implausible for 2 s
-          if (!std::isnan(w)) {
-            const float g = id(w_good);
-            if (std::isnan(g)) {
-              id(w_good) = id(w_ref) = w;
-            } else if ((w >= g - ${weight_drop_max_g}f && w <= g + ${weight_rise_max_g}f)) {
-              id(w_good) = w;
-              id(w_bad_since) = 0;
-            } else if (id(w_bad_since) == 0) {
-              id(w_bad_since) = now;
-            } else if (now - id(w_bad_since) >= 2000) {
-              if (in_shot) {  // e.g. cup put on after the press: follow the new level
-                id(w_good) = id(w_ref) = w;
-                id(w_bad_since) = 0;
-              } else {
-                lost = true;
-              }
-            }
-          }
-          if (in_shot) {
-            if (id(pump).mains_present()) id(stroke_g) = id(w_good);
-            return;
-          }
-          // Settling after the shot
-          if (fabsf(id(w_good) - id(settle_ref)) > ${settle_step_g}f) {
-            id(settle_ref) = id(w_good);
-            id(settle_change_ms) = now;
-          }
-          const bool quiet = now - id(settle_change_ms) >= ${settle_quiet_ms}u;
-          const bool timeout = now - id(settle_start_ms) >= ${settle_max_ms}u;
-          const bool no_scale = std::isnan(w) && now - id(settle_change_ms) >= 3000;
-          if (quiet || timeout || lost || no_scale) {
-            id(settling) = false;
-            id(cup_settled).execute(id(w_good));
-          }
-
-  # Net cup weight and flow for the profile steps, and the pressure estimate. With PSM each passed
-  # cycle is a full stroke, so the pump gives about (raw power) x (its full-power flow at the current
-  # pressure). Dividing the scale flow by the power gives the full-power flow, and the machine file's
-  # pump curve turns that into bar. Rough: the scale sees the cup, not the pump, so it only holds in
-  # steady flow. pump_curve.h is shared with the offline shot simulator.
-  - interval: ${control_interval}
-    then:
-      - lambda: |-
-          const uint32_t now = millis();
-          const bool scale_ok = !std::isnan(id(scale).weight());
-          const bool flow_ok = (int32_t) (now - id(flow_ignore_until)) >= 0;  // not just after a tare
-          id(cup_g) = scale_ok && !std::isnan(id(w_good)) && !std::isnan(id(w_ref)) ? id(w_good) - id(w_ref) : NAN;
-          id(cup_flow) = scale_ok && flow_ok ? id(scale).flow() : NAN;
-          evf::state.grams = id(cup_g);
-          static esphome::psm_pump::PressureEstimator est("${pump_curve}", ${pressure_smoothing_s}f,
-                                                          ${pressure_min_power}f, ${pressure_min_weight_g}f);
-          static bool running = false;
-          static uint32_t last = 0;
-          if (id(phase) != 2) {
-            running = false;
-            id(est_bar) = NAN;
-          } else if (!running) {
-            running = true;
-            est.start();
-          } else {
-            id(est_bar) = est.update((now - last) / 1000.0f, id(pump_pct) / 100.0f, id(cup_flow), id(cup_g),
-                                     (now - id(esp_start_ms)) / 1000.0f);
-          }
-          last = now;
+          static evf::WeightHold hold;
+          evf::state.scale = id(scale).weight();
+          evf::state.scale_timer = id(scale).timer();
+          evf::state.last_timer = id(scale).last_timer(${weight_hold} * 1000u);
+          evf::state.last_cup = hold.update(evf::state.scale, millis(), ${weight_hold} * 1000u);

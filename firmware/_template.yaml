@@ -43,8 +43,11 @@ packages:
 
   # Pump
   flow: !include features/flow.yaml                     # dimmer and shot profiles
-  scale: !include features/scale.yaml                   # Bluetooth scale. Needs flow
   history: !include features/history.yaml               # shot history and live chart. Needs flow
+
+  # Scale
+  scale: !include features/scale.yaml                   # Bluetooth scale: weight, flow, tare button
+  shot_weight: !include features/shot-weight.yaml       # weight in shots. Needs flow and scale
 
   # Boiler
   temperature: !include features/temperature.yaml       # boiler temperature

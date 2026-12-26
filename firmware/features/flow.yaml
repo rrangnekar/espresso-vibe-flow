@@ -1,6 +1,6 @@
 # =============================================================================
 # FEATURE: flow profiling. A RobotDyn dimmer in series with the pump, shot profiles, pre-infusion
-# handover, and steam and hot-water detection. Works alone; scale.yaml and history.yaml add to it.
+# handover, and steam and hot-water detection. Works alone; shot-weight.yaml and history.yaml add to it.
 #
 # The machine file must set: mains_frequency, zc_valid_width_min, zc_valid_width_max,
 #   zc_full_width_max, shot_start_pulses, shot_start_max_gap, typical_pre_infusion,
@@ -110,7 +110,7 @@ globals:
   - id: pump_pct           # pump power asked for while the ESP32 is in control, % of full
     type: float
     initial_value: "0"
-  # Filled in by scale.yaml. NAN = no scale: profile steps then run on their times.
+  # Filled in by shot-weight.yaml. NAN = no scale: profile steps then run on their times.
   - id: cup_g              # net weight in the cup
     type: float
     initial_value: "NAN"
@@ -138,7 +138,7 @@ script:
   - id: shot_ended         # then log it
     parameters: { flush: bool }
     then: []
-  - id: cup_settled        # scale.yaml: the last shot's drips have settled
+  - id: cup_settled        # shot-weight.yaml: the last shot's drips have settled
     parameters: { grams: float }
     then: []
   - id: phase_changed

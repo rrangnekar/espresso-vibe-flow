@@ -68,6 +68,10 @@ It turns itself off:
 | *Autotune* | From a boiler below 50 °C: heats at full power for up to 2 minutes, then saves new PID values |
 | *Screen off after* | Turns the OLED off after this long with nothing going on. 0 is never. A fault keeps it on |
 
+With a scale connected, the OLED shows temperature and weight side by side. While the scale's timer
+runs, the time takes the temperature's place and the temperature moves to the top. The final time stays
+for 30 s, and so does the weight after the cup is lifted (`weight_hold` in `features/scale.yaml`).
+
 The sensor is on the outside of the boiler, so it sees changes late. Expect the reading to fall
 during a shot. Raising *Brew offset* a few degrees is the way to get hotter water in the cup.
 

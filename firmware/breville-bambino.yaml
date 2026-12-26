@@ -38,6 +38,7 @@ packages:
   machine: !include machines/breville-bambino.yaml
   core: !include core.yaml
   flow: !include features/flow.yaml
-  scale: !include features/scale.yaml        # leave out without a scale
+  scale: !include features/scale.yaml        # leave out without a scale, with the next line
+  shot_weight: !include features/shot-weight.yaml
   history: !include features/history.yaml    # leave out to save memory
   # Bench test without mains: build bench.yaml instead (a separate bench device).

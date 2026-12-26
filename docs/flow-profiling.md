@@ -4,12 +4,13 @@
 > [DISCLAIMER.md](../DISCLAIMER.md).
 
 For machines with a vibratory (Ulka-style) pump. A dimmer in series with the pump passes or blocks
-whole mains cycles. There are three features, all optional:
+whole mains cycles. The features, all optional:
 
 | Feature | Adds | Needs |
 |---|---|---|
 | `flow.yaml` | Shot profiles, pre-infusion handover, steam and hot-water detection | |
-| `scale.yaml` | Bluetooth scale: weight and flow triggers, grams, estimated pressure | `flow.yaml` |
+| `scale.yaml` | Bluetooth scale: live weight and flow, tare button. Works without a dimmer too | |
+| `shot-weight.yaml` | Automatic tare, weight and flow triggers, grams, estimated pressure | `flow.yaml`, `scale.yaml` |
 | `history.yaml` | Shot history and live chart | `flow.yaml` |
 
 How to use it from day to day is in [Using flow profiling](using.md).

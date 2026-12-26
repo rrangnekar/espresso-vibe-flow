@@ -1,7 +1,7 @@
 # =============================================================================
 # FEATURE: shot history and charts. Needs flow.yaml. Keeps the last 20 shots with their graphs in
 # flash, and adds the Live shot chart and Shot history to the web page. Uses the most memory.
-# With scale.yaml it also logs grams.
+# With shot-weight.yaml it also logs grams.
 # =============================================================================
 
 # Wall clock for the history (internet time; the timezone is taken from the computer that compiles

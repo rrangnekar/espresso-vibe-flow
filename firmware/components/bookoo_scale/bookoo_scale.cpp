@@ -13,6 +13,8 @@ static const uint8_t TYPE_COMMAND = 0x0A;
 static const uint8_t TYPE_WEIGHT = 0x0B;
 static const uint32_t PUBLISH_MS = 250;     // live values to the web page / HA at 4 Hz
 static const uint32_t STALE_MS = 2000;       // no packet for this long = no weight
+static constexpr uint32_t TIMER_STOPPED_MS = 1200;  // a timer that has not moved for this long has stopped
+static const uint8_t CMD_TARE = 0x01;
 static const uint8_t CMD_STOP_TIMER = 0x05;
 static const uint8_t CMD_TARE_AND_START = 0x07;
 static const uint32_t CMD_SPACING_MS = 250;  // between the shot-start commands
@@ -103,6 +105,19 @@ void BookooScale::parse_weight_(const uint8_t *d, uint16_t len) {
   int32_t f = ((int32_t) d[11] << 8) | d[12];
   if (d[10] == '-')
     f = -f;
+  // The packet has no "running" flag, so the timer counts as running while its value goes up.
+  const int32_t timer = ((int32_t) d[2] << 16) | ((int32_t) d[3] << 8) | d[4];
+  if (this->timer_ms_ >= 0 && timer > this->timer_ms_) {
+    this->timer_moved_ms_ = millis();
+    if (!this->timer_running_)
+      ESP_LOGI(TAG, "Scale timer started");
+    this->timer_running_ = true;
+  } else if (this->timer_running_ && (timer < this->timer_ms_ || millis() - this->timer_moved_ms_ > TIMER_STOPPED_MS)) {
+    ESP_LOGI(TAG, "Scale timer stopped at %.1f s", this->timer_ms_ / 1000.0f);
+    this->timer_running_ = false;
+    this->timer_final_ms_ = this->timer_ms_;
+  }
+  this->timer_ms_ = timer;
   this->weight_ = w / 100.0f;
   this->flow_ = f / 100.0f;
   this->last_data_ms_ = millis();
@@ -140,6 +155,18 @@ float BookooScale::weight() const {
     return NAN;
   return this->weight_;
 }
+
+float BookooScale::timer() const {
+  return this->timer_running_ && !std::isnan(this->weight()) ? this->timer_ms_ / 1000.0f : NAN;
+}
+
+float BookooScale::last_timer(uint32_t hold_ms) const {
+  if (this->timer_running_ || this->timer_final_ms_ < 5000 || millis() - this->timer_moved_ms_ > hold_ms)
+    return NAN;
+  return this->timer_final_ms_ / 1000.0f;
+}
+
+bool BookooScale::tare() { return this->send_command_(CMD_TARE); }
 
 // A new shot: stop, then tare + start twice. Per Bookoo's protocol this zeroes the scale and starts
 // its timer in every mode: timing mode (stop is ignored unless running; tare + start resets and

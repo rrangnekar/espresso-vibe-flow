@@ -41,7 +41,8 @@ memory and nothing on the web page.
 | Feature | File in `firmware/features/` | Hardware | Needs |
 |---|---|---|---|
 | Flow profiling: profiles, pre-infusion handover, steam and hot-water detection | `flow.yaml` | RobotDyn dimmer | |
-| Bluetooth scale: weight, flow, step triggers, estimated pressure | `scale.yaml` | Bookoo Themis Mini | `flow` |
+| Bluetooth scale: live weight and flow, tare button | `scale.yaml` | Bookoo Themis Mini | |
+| Weight in shots: automatic tare, step triggers, estimated pressure | `shot-weight.yaml` | | `flow`, `scale` |
 | Shot history and live chart | `history.yaml` | | `flow` |
 | Boiler temperature | `temperature.yaml` | MAX31855, K-type probe | |
 | Brew and steam temperature control | `heater.yaml` | SSR | `temperature` |
@@ -54,8 +55,8 @@ memory and nothing on the web page.
 | Notes and wiring | [Breville Bambino](docs/machines/breville-bambino.md) | [DeLonghi ECP3630](docs/machines/delonghi-ecp3630.md) |
 | Device file | [`breville-bambino.yaml`](firmware/breville-bambino.yaml) | [`delonghi-ecp3630.yaml`](firmware/delonghi-ecp3630.yaml) |
 | Machine file | [`machines/breville-bambino.yaml`](firmware/machines/breville-bambino.yaml) | [`machines/delonghi-ecp3630.yaml`](firmware/machines/delonghi-ecp3630.yaml) |
-| Features used | flow, scale, history | temperature, heater, mode switch, OLED |
-| Not used | Boiler features: it controls its own temperature | Pump features: no dimmer fitted, not tested |
+| Features used | flow, scale, shot weight, history | temperature, heater, mode switch, OLED |
+| Not used | Boiler features: it controls its own temperature | Pump features: no dimmer fitted, not tested. The scale works without one |
 | Mains tested | US, 120 V / 60 Hz | US, 120 V / 60 Hz |
 
 Other machines should work with a machine file of their own: flow profiling on any with a vibratory

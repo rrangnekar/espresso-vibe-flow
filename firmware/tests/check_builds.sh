@@ -20,13 +20,13 @@ mix() {  # machine, then features
     echo "packages:"
     echo "  machine: !include machines/$machine.yaml"
     echo "  core: !include core.yaml"
-    for f in "$@"; do echo "  $f: !include features/$f.yaml"; done
+    for f in "$@"; do echo "  ${f%%-*}_${f#*-}: !include features/$f.yaml"; done
   } > $file
   check $file "$machine: ${*:-core only}"
 }
 for d in breville-bambino delonghi-ecp3630 _template bench; do check $d.yaml "$d.yaml"; done
 for boiler in "" "temperature" "temperature heater" "temperature heater mode-switch"; do
-  for pump in "" "flow" "flow scale" "flow history" "flow scale history"; do
+  for pump in "" "scale" "flow" "flow scale" "flow scale shot-weight" "flow history" "flow scale shot-weight history"; do
     for screen in "" "oled"; do mix delonghi-ecp3630 $pump $boiler $screen; done
   done
 done

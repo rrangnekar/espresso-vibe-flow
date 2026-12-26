@@ -12,7 +12,7 @@ Substitutions in the device file override all of them.
 
 A feature can't refer to an entity that may not be in the build. `flow.yaml` therefore owns the values
 others add to it (`cup_g`, `cup_flow`, `est_bar`, NAN without a scale) and calls empty hook scripts that
-`scale.yaml` and `history.yaml` extend. `shot_ending` cleans up the measurements and `shot_ended` logs
+`shot-weight.yaml` and `history.yaml` extend. `shot_ending` cleans up the measurements and `shot_ended` logs
 them, so the order of the packages doesn't matter. `shared_state.h` does the same job for the display.
 
 ## Pump output (`psm_pump`)

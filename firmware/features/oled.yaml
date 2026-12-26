@@ -1,6 +1,9 @@
 # =============================================================================
 # FEATURE: 0.96" 128x64 SSD1306 OLED (I2C). Works with any mix of features and shows what they have:
-#   temperature, mode and status; during a shot, its time and the cup weight.
+#   temperature, mode and status; during a shot, its time and the cup weight. While a scale is
+#   connected, temperature and weight get a tile each; the temperature's is filled when ready.
+#   While a shot or the scale's timer runs, the time takes that tile and the temperature moves to the top.
+#   The final time and weight stay for a while.
 # Turns off after "Screen off after" with nothing going on. A fault keeps it on.
 # =============================================================================
 
@@ -24,6 +27,14 @@ font:
     id: font_big
     size: 42
     glyphs: "0123456789.-s"
+  - file: gfonts://Roboto@500
+    id: font_tile
+    size: 22
+    glyphs: "0123456789.-"
+  - file: gfonts://Roboto
+    id: font_unit
+    size: 12
+    glyphs: "°Cg last"
   - file: gfonts://Roboto
     id: font_small
     size: 14
@@ -61,19 +72,29 @@ display:
     model: SSD1306 128x64
     address: ${oled_address}
     contrast: 60%                  # slows burn-in
-    update_interval: 1s
+    update_interval: 500ms
     # The top 16 rows are a different colour on two-colour displays, so the labels stay inside them.
     lambda: |-
       const auto &s = evf::state;
+      const float weight = s.shot && !std::isnan(s.grams) ? s.grams : s.scale;
+      const bool both = s.has_temperature && !std::isnan(s.temperature) && !std::isnan(weight);
+      const float seconds = s.shot ? s.shot_seconds : s.scale_timer;
+      const bool ended = std::isnan(seconds) && !std::isnan(s.last_timer);
+      const bool timing = both && (ended || !std::isnan(seconds));
+      const std::string grams = both || std::isnan(weight) || (!s.shot && weight < 1) ? "" : str_sprintf("%.1f g", weight);
       std::string left, right;
-      if (s.shot) {
+      if (timing) {
+        left = str_sprintf("%.1f°", s.temperature);
+        right = s.heater_state;
+      } else if (s.shot) {
         left = std::isnan(s.shot_seconds) ? s.phase : str_sprintf("%.0f s", s.shot_seconds);
-        right = std::isnan(s.grams) ? "" : str_sprintf("%.1f g", s.grams);
+        right = both ? s.heater_state : grams;
       } else if (s.has_heater) {
         left = s.heater_label;
         right = s.heater_state;
       } else {
         left = s.profile;
+        right = grams;
       }
       if (right.empty() && !s.shot && !s.heater_on && !wifi::global_wifi_component->is_connected()) right = "No WiFi";
       it.print(0, 0, id(font_small), left.c_str());
@@ -82,6 +103,21 @@ display:
       if (s.alert != nullptr) {
         it.print(64, 28, id(font_small), TextAlign::CENTER, s.alert);
         it.print(64, 48, id(font_small), TextAlign::CENTER, s.alert_action);
+      } else if (both) {
+        auto tile = [&](int x, float value, const char *unit, bool filled, bool whole = false) {
+          const int y = 18, w = 63, h = 46;
+          if (filled) it.filled_rectangle(x, y, w, h); else it.rectangle(x, y, w, h);
+          for (int cx : {x, x + w - 1})  // rounded corners
+            for (int cy : {y, y + h - 1}) it.draw_pixel_at(cx, cy, COLOR_OFF);
+          const Color ink = filled ? COLOR_OFF : COLOR_ON;
+          whole = whole || value >= 1000 || value <= -100;
+          it.printf(x + w / 2, 36, id(font_tile), ink, TextAlign::CENTER, whole ? "%.0f" : "%.1f", value);
+          it.print(x + w / 2, 55, id(font_unit), ink, TextAlign::CENTER, unit);
+        };
+        if (timing) tile(0, ended ? s.last_timer : seconds, ended ? "last s" : "s", false, true);
+        else tile(0, s.temperature, "°C", s.heater_state == "Ready");
+        const bool keep = !s.shot && std::isnan(s.scale_timer) && !std::isnan(s.last_cup);
+        tile(65, keep ? s.last_cup : weight, keep ? "last g" : "g", false);
       } else if (s.has_temperature) {
         if (std::isnan(s.temperature)) it.print(64, 40, id(font_small), TextAlign::CENTER, "No reading");
         else it.printf(64, 40, id(font_big), TextAlign::CENTER, "%.1f", s.temperature);

@@ -27,5 +27,9 @@ packages:
   heater: !include features/heater.yaml
   mode_switch: !include features/mode-switch.yaml
   oled: !include features/oled.yaml
-  # With a dimmer on the pump, add flow.yaml, and scale.yaml and history.yaml if you want them:
+  # With a Bookoo scale:
+  # scale: !include features/scale.yaml
+  # With a dimmer on the pump (shot-weight needs the scale too):
   # flow: !include features/flow.yaml
+  # shot_weight: !include features/shot-weight.yaml
+  # history: !include features/history.yaml

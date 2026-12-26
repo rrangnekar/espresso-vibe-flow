@@ -12,8 +12,12 @@ struct SharedState {
   bool shot = false;          // the pump is being called
   float shot_seconds = NAN;
   std::string phase, profile;
-  // scale.yaml
-  float grams = NAN;          // net weight in the cup
+  // scale.yaml, shot-weight.yaml
+  float scale = NAN;          // what the scale reads now
+  float scale_timer = NAN;    // s, while the scale's own timer runs
+  float last_timer = NAN;     // where it stopped, for a while after
+  float last_cup = NAN;       // the cup weight to keep showing for a while after it is lifted or tared
+  float grams = NAN;          // net weight in the cup during a shot
   // temperature.yaml
   bool has_temperature = false;
   float temperature = NAN;    // as displayed, offset included
