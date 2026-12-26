@@ -246,6 +246,59 @@ static void stuckSsr() {
   CHECK(!r.press(Mode::Brew));
   CHECK(r.onTicks == 0);
 }
+// Readings from a real machine whose probe reading jumps about, heater off.
+static const float JUMPY[] = {
+    19, 23.2, 19, 21.5, 13.5, 21.5, 22.8, 23, 23, 23, 22.8, 22.8, 23.2, 23.2, 23.2, 23.2, 23, 23.5, 23.2, 23.5,
+    23.2, 23.2, 22.8, 23.2, 22.8, 24, 22.8, 23.2, 22.8, 23.2, 22.8, 23, 22.8, 23, 20, 23.2, 20, 23, 18.8, 23,
+    15, 23.2, 18.2, 23.2, 23, 24, 24, 24, 23.8, 23.8, 21.5, 23.8, 20.2, 23.8, 16, 23, 18.8, 23, 21.2, 23.2,
+    23, 23.8, 23, 24, 23.2, 24, 23.2, 23.8, 20.8, 23.5, 22.8, 22.8, 19, 19, 17.5, 23, 14, 23.2, 23.2, 23.5,
+    23.5, 23.5, 23.2, 23.5, 23.8, 23.8, 23.8, 22.8, 20.5, 20.5, 18.8, 23.2, 18.8, 23.5, 23.5, 23.5, 23.2, 23.2, 22.8, 23,
+    22.8, 23, 22.8, 23.2, 22.5, 23.8, 20.8, 23.5, 22.2, 23.5, 22.2, 23.5, 22.2, 24, 22.2, 23.5, 23, 23, 22.8, 20.5,
+    20.5, 21.2, 21.2, 22.5, 16.2, 22.5, 16.2, 22.5, 19.5, 22.5, 23.2, 23.2, 23.2, 23.2, 22.8, 23.5, 22.8, 23.5, 20.8, 23.5,
+    20.8, 22.5, 13.8, 22.5, 23.2, 23.2, 23.2, 23.2, 23.2, 23.8};
+static constexpr int JUMPY_COUNT = sizeof(JUMPY) / sizeof(JUMPY[0]);
+static void jumpySensorIsNotAStuckSsr() {
+  Rig r;
+  r.run(60);
+  for (float x : JUMPY) {
+    r.h.sample(x, r.t);
+    for (int i = 0; i < 20; i++, r.t += 50) CHECK(!r.h.tick(r.t));
+  }
+  CHECK(r.h.fault() == Fault::None);
+  for (float x : {23.f, 13.5f, 13.5f, 13.5f, 23.f, 23.f, 23.f, 23.f}) {  // several low readings in a row
+    r.h.sample(x, r.t);
+    r.t += 1000;
+  }
+  CHECK(r.h.fault() == Fault::None);
+}
+static void stuckSsrWithAJumpySensor() {
+  Rig r;
+  r.run(60);
+  int s = 0;
+  for (; s < 90 && r.h.fault() == Fault::None; s++) {
+    r.h.sample(JUMPY[s % JUMPY_COUNT] + s * 0.95f, r.t);  // the same noise on a boiler warming at full power
+    for (int i = 0; i < 20; i++, r.t += 50) r.h.tick(r.t);
+  }
+  printf("stuck SSR, jumpy sensor: noticed after %d s\n", s);
+  CHECK(r.h.fault() == Fault::StuckOn);
+  CHECK(s < 40);
+}
+// A probe that jumps by a quarter to half a degree must not hold the boiler above its target.
+template <class R> static void jumpyProbeHoldsTheTarget(const char *boiler) {
+  R r;
+  r.start(Mode::Brew);
+  r.run(600);
+  static const float NOISE[] = {0, .25f, -.25f, 0, .5f, 0, -.5f, .25f, 0, 0, -.25f, .5f, -.25f};
+  double sum = 0;
+  int n = 0;
+  for (int s = 0; s < 1200; s++) {
+    r.h.sample(std::floor((r.b.sensor + 1.5 * NOISE[(s * 5 + s / 7) % 13]) * 4) / 4, r.t);
+    for (int i = 0; i < 20; i++, r.t += 50) r.b.step(0.05, r.h.tick(r.t), false);
+    if (s >= 600) { sum += r.b.sensor; n++; }
+  }
+  printf("jumpy probe, %s boiler: brew held at %.1f\n", boiler, sum / n);
+  CHECK(std::fabs(sum / n - 108) < 0.6);
+}
 static void tooHot() {
   Rig r;
   r.b.set(160);
@@ -441,6 +494,10 @@ int main() {
   readingsStop();
   knobOff();
   stuckSsr();
+  jumpySensorIsNotAStuckSsr();
+  jumpyProbeHoldsTheTarget<Rig>("guessed");
+  jumpyProbeHoldsTheTarget<FittedRig>("fitted");
+  stuckSsrWithAJumpySensor();
   tooHot();
   badSettings();
   autotuneThenBrew<Rig>("guessed");

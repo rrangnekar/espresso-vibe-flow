@@ -260,9 +260,11 @@ class Heater {
   void checkStuck(uint32_t now) {
     if (duty_ > 0) offSince_ = now;
     const uint32_t off = now - offSince_;
-    if (off < STUCK_GRACE) offLowest_ = raw_ + coming_;  // allow for heat still on its way
-    else if (raw_ < offLowest_) offLowest_ = raw_;
-    else if (raw_ >= offLowest_ + STUCK_RISE) trip(Fault::StuckOn);
+    // Lowest and highest that the last 6 readings agree on, so a jumpy sensor does not look like heating.
+    const float low = *std::max_element(history_, history_ + 6), high = *std::min_element(history_, history_ + 6);
+    if (off < STUCK_GRACE) offLowest_ = low + coming_;  // allow for heat still on its way
+    else if (low < offLowest_) offLowest_ = low;
+    else if (high >= offLowest_ + STUCK_RISE) trip(Fault::StuckOn);
     if (off > 0x7fffffffu) offSince_ = now - STUCK_GRACE;  // the clock wraps after 49 days
   }
 

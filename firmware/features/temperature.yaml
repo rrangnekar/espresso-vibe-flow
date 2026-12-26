@@ -38,7 +38,14 @@ sensor:
     id: probe
     internal: true
     cs_pin: ${temp_cs_pin}
-    update_interval: 1s
+    # Read often and passed on once a second as the middle of the last 9 readings (about 2 s), so short
+    # false readings, such as from the Bluetooth radio, never reach the heater.
+    update_interval: 250ms
+    filters:
+      - median:
+          window_size: 9
+          send_every: 4
+          send_first_at: 1
     reference_temperature:
       id: electronics
       name: "Electronics temperature"
@@ -59,10 +66,6 @@ sensor:
       - lambda: |-
           if (x == 0.0f && id(electronics).get_raw_state() == 0.0f) return NAN;
           return x;
-      - median:  # ignores single bad readings
-          window_size: 3
-          send_every: 1
-          send_first_at: 1
 
   # Click it on the web page for its graph.
   - platform: copy

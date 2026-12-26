@@ -17,6 +17,7 @@ class Pid {
  public:
   static constexpr float OUT_MAX = 1000;
   static constexpr uint32_t PERIOD_MS = 1000;
+  static constexpr unsigned SLOPE_STEPS = 6;
 
   void gains(const Gains &g) { g_ = g; restart(); }
   void restart() { running_ = false; }  // the next update starts fresh
@@ -26,16 +27,20 @@ class Pid {
     if (!running_) {
       running_ = true;
       integral_ = 0;
-      last_ = measured;  // so the first step sees no sudden change
+      for (float &x : past_) x = measured;  // so the first step sees no sudden change
+      steps_ = 0;
       at_ = now - PERIOD_MS;
     }
     if (now - at_ < PERIOD_MS) return out_;
     const float dt = (now - at_) / 1000.0f;
     at_ = now;
     const float error = target - measured;
-    // Slope of the measurement, not of the error: changing the target gives no kick.
-    const float fixed = g_.kp * error - g_.kd * (measured - last_) / dt + extra;
-    last_ = measured;
+    // Slope of the measurement, not of the error: changing the target gives no kick. Taken over several
+    // seconds: a jumpy reading would otherwise add heat on each dip, with no way to take it back on each rise.
+    float &oldest = past_[steps_++ % SLOPE_STEPS];
+    const float slope = (measured - oldest) / (SLOPE_STEPS * dt);
+    oldest = measured;
+    const float fixed = g_.kp * error - g_.kd * slope + extra;
     const float next = integral_ + g_.ki * error * dt;
     const float wanted = fixed + next;
     // Anti-windup: at a limit, stop integrating further into it.
@@ -46,7 +51,8 @@ class Pid {
  private:
   Gains g_{0, 0, 0};
   bool running_ = false;
-  float integral_ = 0, last_ = 0, out_ = 0;
+  float integral_ = 0, past_[SLOPE_STEPS] = {}, out_ = 0;
+  unsigned steps_ = 0;
   uint32_t at_ = 0;
 };
 
