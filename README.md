@@ -1,10 +1,15 @@
 # EspressoVibeFlow
 
-EspressoVibeFlow adds flow profiling to espresso machines with a vibratory (Ulka-style) pump. An
-ESP32 drives a RobotDyn AC dimmer wired in series with the pump and runs it with pulse-skip
-modulation, passing or blocking whole mains cycles. The machine keeps its own controls, heating,
-steam and hot water. The ESP32 takes over the pump after the machine's own pre-infusion if there is one.
-A Bluetooth scale is optional and everything works without one. However with a scale, profile step triggers can also react to cup weight and flow rate.
+EspressoVibeFlow adds flow profiling and temperature control to espresso machines, using an ESP32 and
+a few cheap parts. Every feature is optional: you pick the ones that suit your machine.
+
+- **Flow profiling** for machines with a vibratory (Ulka-style) pump. A RobotDyn AC dimmer in series
+  with the pump passes or blocks whole mains cycles. The ESP32 takes over after the machine's own
+  pre-infusion, if there is one.
+- **Temperature control** for machines with a boiler and thermostats. A probe on the boiler and an SSR
+  for the heater give PID brew temperature and a separate steam temperature.
+
+The machine keeps its own controls, and a Bluetooth scale and a small display can be added.
 
 > ⚠️ **Mains voltage. Use entirely at your own risk.** This mod works inside a machine on 120–230 V
 > AC. Only build it if you know how to work safely with mains wiring, and unplug the machine before
@@ -16,25 +21,47 @@ A Bluetooth scale is optional and everything works without one. However with a s
 ## Why this project
 Full controller mods such as [GaggiMate](https://github.com/jniebuhr/gaggimate) are excellent, but
 they take over the whole machine, usually with a pressure sensor plumbed into the water path,
-temperature control, a display and changes that are hard to undo. If you want real pressure readings, pressure profiling, temperature control or a display on the machine, GaggiMate is the better choice.
+a display and changes that are hard to undo. If you want real pressure readings or pressure profiling, GaggiMate is the better choice.
 
 EspressoVibeFlow is a lighter mod.
 
-- It's simple and cheap. The only required parts are an ESP32 board and a RobotDyn dimmer module, together under $30.
-- Nothing is plumbed in. Only the pump's two wires are touched. It's reversible. Take the dimmer out, reconnect the pump wires, and the machine is stock again.
+- It's simple and cheap. Flow profiling needs an ESP32 board and a RobotDyn dimmer module, together under $30.
+- Nothing is plumbed in. Flow profiling touches only the pump's two wires, and temperature control only the thermostat wires. Both can be put back to stock.
 - Profiles are plain text that you can edit live, without a firmware update.
 - Profiles control pump power rather than pressure. With a scale they can also react to flow and
   weight. There's no pressure sensor, by design; with a scale, the firmware gives a rough pressure
   estimate from the pump's datasheet curve instead.
-- The machine keeps its own temperature control, which suits machines that already have a PID.
+- Temperature control is separate. Leave it out on machines that already have a PID.
 - It's meant for machines whose pump runs at full power (with or without an OPV) and a profile will only lower that power.
-- There's no display. You use your phone or laptop and access the device's web page or via Home Assistant.
+- You use it from your phone or laptop, on the device's web page or in Home Assistant. A small OLED is optional.
 - It's built on ESPHome, so updates go over Wi-Fi and work out of the box.
+
+## Choose your features
+Each feature is one line in your device file. Leave a line out and its code isn't built.
+
+| Feature | File in `firmware/features/` | Hardware | Needs |
+|---|---|---|---|
+| Flow profiling: profiles, pre-infusion handover, steam and hot-water detection | `flow.yaml` | RobotDyn dimmer | |
+| Bluetooth scale: weight, flow, step triggers, estimated pressure | `scale.yaml` | Bookoo Themis Mini | `flow` |
+| Shot history and live chart | `history.yaml` | | `flow` |
+| Boiler temperature | `temperature.yaml` | MAX31855, K-type probe | |
+| Brew and steam temperature control | `heater.yaml` | SSR | `temperature` |
+| Brew / Off / Steam switch | `mode-switch.yaml` | ON-OFF-ON switch | `heater` |
+| Display | `oled.yaml` | 0.96" SSD1306 OLED | |
+
+The two example devices use opposite halves of the list:
+
+| Device file | Features |
+|---|---|
+| [`bambino-pump.yaml`](firmware/bambino-pump.yaml) | flow, scale, history |
+| [`delonghi-ecp.yaml`](firmware/delonghi-ecp.yaml) | temperature, heater, mode switch, OLED |
 
 ## Supported machines
 
-In theory, EspressoVibeFlow works on any espresso machine with a vibratory pump, but each machine
-needs its own machine file, and the Breville Bambino is the only one tested so far. The zero-cross signal is the firmware's view of what the machine is doing, and it looks
+Flow profiling should work on any espresso machine with a vibratory pump, and temperature control on
+any with a boiler and thermostats. Each machine needs its own machine file.
+
+For flow profiling, the Breville Bambino is the only one tested so far. The zero-cross signal is the firmware's view of what the machine is doing, and it looks
 different on every machine. A pump switch may leak at idle (the Bambino's does), each machine has
 its own pre-infusion pattern, and steam and hot water have to be told apart from a shot. All of this
 has to be measured with the *Zero-cross logging* switch before shots are detected reliably (see
@@ -44,12 +71,12 @@ be supportable, and no 230 V / 50 Hz machine is tested yet.
 | Machine | Files |
 |---|---|
 | Breville Bambino (US, 120 V / 60 Hz) | [`machines/breville-bambino.yaml`](firmware/machines/breville-bambino.yaml), [notes](docs/machines/breville-bambino.md) |
-| Delonghi ECP 3630 (US, 120 V / 60 Hz) | in progress |
+| DeLonghi ECP3630 (US, 120 V / 60 Hz) | [`machines/delonghi-ecp3630.yaml`](firmware/machines/delonghi-ecp3630.yaml), [notes and wiring](docs/machines/delonghi-ecp3630.md). Temperature control in use, flow profiling not tested |
 
 Everything machine-specific lives in a machine file and can be overridden per device. To add a
 machine, see [Adding a machine](docs/adding-a-machine.md).
 
-## Features
+## Flow profiling
 - Shot profiles are one-line recipes such as
   `Soak 8s 10 until +3g max 20s; Ramp-up 3s 10-100; Extraction 10s 100`. There are nine built-in
   profiles (lever, blooming, slow soak, turbo and others), ten custom slots and a Manual mode. On the
@@ -69,13 +96,22 @@ machine, see [Adding a machine](docs/adding-a-machine.md).
   a shot to see its graph, with each step and what ended it (a weight, a flow or its time limit).
 - *Flush* runs the next shot on Stock profile, then goes back to the profile you had.
 - Each profile shows the roast and ratio its recipe suits, for example `medium 1:2 18g/36g`.
-- Everything shows up on the ESPHome web page and in Home Assistant (25 entities).
+- Everything shows up on the ESPHome web page and in Home Assistant.
 - Shots are never stopped automatically. You end the shot, or the machine does
   ([why](#why-shots-arent-stopped-automatically)).
 
 ![The device's web page: shot history with shot graphs, profile recipe and settings](docs/web-page.gif)
 
 <img src="docs/shot-history-phone.png" width="400" alt="Shot history on a phone: a Declining lever shot with grams per stage and its graph of pump power, flow and estimated pressure">
+
+## Temperature control
+- Separate brew and steam temperatures, each with an offset between the boiler sensor and the water.
+- PID for brew, with fast heating from cold and after a flush. On/off control for steam. Autotune.
+- Modes from a switch on the machine, the web page or Home Assistant.
+- Always off after a restart. Time limits, sensor and overheat checks, and a warning if the SSR sticks on.
+
+Wiring, safety and setup are in [Temperature monitoring and control](docs/temperature-control.md). The
+rest of this page is about flow profiling, except for installing the firmware.
 
 ## What you need
 | Qty | Part | Notes |
@@ -133,8 +169,9 @@ cd firmware && cp secrets.yaml.example secrets.yaml           # Wi-Fi (2.4 GHz),
 ../.venv/bin/esphome run bambino-pump.yaml                    # first time over USB
 ../.venv/bin/esphome run bambino-pump.yaml --device <IP>      # after that over Wi-Fi
 ```
-For another machine, copy `bambino-pump.yaml` and point its `machine:` package at your machine file
-(see [Adding a machine](docs/adding-a-machine.md)). Don't flash while a shot is running, because the
+For a DeLonghi ECP3630 use `delonghi-ecp.yaml` instead. For another machine, copy the closer of the two,
+point its `machine:` package at your machine file (see [Adding a machine](docs/adding-a-machine.md)) and
+keep the feature lines you want. A build made for version 1 needs its feature lines added. Don't flash while a shot is running, because the
 reboot cuts the pump and the machine aborts the shot.
 
 The web page is at `http://bambino-pump.local` (or the device's IP), and Home Assistant finds the
@@ -185,6 +222,7 @@ Suggestions and contributions are welcome.
 | Document | What's in it |
 |---|---|
 | [Using EspressoVibeFlow](docs/using.md) | Shots, the web page, profiles and recipe syntax, the scale, estimated pressure, history, troubleshooting |
+| [Temperature monitoring and control](docs/temperature-control.md) | Safety, wiring, settings, setting up a boiler, first tests |
 | [Firmware](firmware/README.md) | Files, configuration, building and tests, for changing the firmware |
 | [How the zero-cross pulses work](docs/zero-cross.md) | How shots, pre-infusion, steam and hot water are detected, with waveforms |
 | [Adding a machine](docs/adding-a-machine.md) | Measuring and supporting another machine |
@@ -206,11 +244,13 @@ EspressoVibeFlow's own code is MIT licensed. It builds on these projects and doc
 | [BOOKOO open-source protocol](https://github.com/BooKooCode/OpenSource) (© 2024 BooKoo) | The Bluetooth protocol the scale component implements. No BooKoo code is copied | MIT |
 | [Decent DE1 app](https://github.com/decentespresso/de1app) profile format | Reading Decent JSON profiles for import. No code or profiles are copied | The app is GPLv3 |
 | [GaggiMate](https://github.com/jniebuhr/gaggimate) profile format | Reading GaggiMate JSON profiles for import. No code or profiles are copied | The project is CC BY-NC-SA 4.0 |
+| [Roboto](https://github.com/googlefonts/roboto-classic) | The OLED font, downloaded at build time | SIL Open Font License 1.1 |
+| Ziegler-Nichols reaction curve and Skogestad tuning rules | The autotune method. No code is copied | Published methods |
 | Ulka / CEME E models pump datasheet | The E5 "min" flow and pressure values in the Bambino machine file | Manufacturer data, quoted as figures |
 
 ESPHome's C++ runtime is GPLv3, so a firmware binary built from this project is a combined work
 under GPLv3. That only matters if you distribute a built binary, in which case GPLv3 asks you to
-share the source with it. Product names such as Breville, Bambino, Ulka, RobotDyn, Bookoo, Decent and GaggiMate are trademarks
+share the source with it. Product names such as Breville, Bambino, DeLonghi, Ulka, RobotDyn, Bookoo, Decent and GaggiMate are trademarks
 of their owners and are used only to say what the project works with.
 
 ## License and disclaimer

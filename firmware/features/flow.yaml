@@ -1,0 +1,621 @@
+# =============================================================================
+# FEATURE: flow profiling. A RobotDyn dimmer in series with the pump, shot profiles, pre-infusion
+# handover, and steam and hot-water detection. Works alone; scale.yaml and history.yaml add to it.
+#
+# The machine file must set: mains_frequency, zc_valid_width_min, zc_valid_width_max,
+#   zc_full_width_max, shot_start_pulses, shot_start_max_gap, typical_pre_infusion,
+#   default_handover_mode, default_handover_time, detect_steam, steam_gap_ms, detect_hot_water,
+#   hot_water_full_ms, hot_water_max_pi_pulses, shot_restart_lockout_ms, default_min_pump_power,
+#   pump_model.
+# Optional in the device file: gate_pin, zc_pin, zc_edge, default_profile, default_manual_power,
+#   default_shot_end_delay, default_custom_1..10.
+# =============================================================================
+
+substitutions:
+  gate_pin: GPIO19                 # dimmer DIM (PSM on some boards)
+  zc_pin: GPIO18                   # dimmer Z-C
+  zc_edge: RISING                  # RISING or FALLING edge of the Z-C pulse
+
+  default_profile: "Stock profile" # a profile name, or "Manual"
+  default_manual_power: "100"      # % of full power (0 off, 100 full)
+  default_shot_end_delay: "2.0"    # s with the pump off before a shot counts as over
+  flush_profile: "Stock profile"   # Flush runs the next shot on this profile (by its original name)
+  control_interval: 20ms           # how often pump power is recalculated
+
+  # ---- Custom profile slots: default recipes ("" = empty; a device file may set them) ----------
+  default_custom_1: ""
+  default_custom_2: ""
+  default_custom_3: ""
+  default_custom_4: ""
+  default_custom_5: ""
+  default_custom_6: ""
+  default_custom_7: ""
+  default_custom_8: ""
+  default_custom_9: ""
+  default_custom_10: ""
+
+  # ---- Zero-cross signal (generic) --------------------------------------------
+  zc_min_interval: 6000us          # ignore zero-cross pulses closer than this (noise)
+  zc_probe_interval: 500ms         # at 0 % power, still pass 1 cycle this often to see the shot
+  zc_timeout: 600ms                # no valid pulse for this long = pump not called
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - text_sensor.template.publish:
+            id: shot_phase
+            state: "Idle"
+        - lambda: "id(pump).set_diagnostics(id(zc_logging).state);"
+        - lambda: "id(profile_select).set_flush_to(id(flush_prev));"  # a flush still pending from before a restart
+
+web_server:
+  js_include: "web/profiles.js"    # profile cards, graphs, recipe help; charts and history with history.yaml
+  sorting_groups:
+    - { id: grp_shot,    name: "Shot",    sorting_weight: -10 }
+    - { id: grp_profile, name: "Profile", sorting_weight: 0 }    # the selected profile: name, recipe, graph
+
+output:
+  - platform: psm_pump
+    id: pump
+    gate_pin: ${gate_pin}
+    zero_cross_pin: ${zc_pin}
+    zero_cross_interrupt_type: ${zc_edge}
+    min_zero_cross_interval: ${zc_min_interval}
+    zero_cross_timeout: ${zc_timeout}
+    valid_pulse_width_min: ${zc_valid_width_min}
+    valid_pulse_width_max: ${zc_valid_width_max}
+    full_power_pulse_width_max: ${zc_full_width_max}
+    probe_interval: ${zc_probe_interval}
+    mains_frequency: ${mains_frequency}
+    shot_start_pulses: ${shot_start_pulses}
+    shot_start_max_gap: ${shot_start_max_gap}
+
+globals:
+  - id: flush_prev         # Flush: the profile to go back to after the next shot (-1 = none)
+    type: int
+    restore_value: true
+    initial_value: "-1"
+  - id: shot_start_ms      # the machine started the pump
+    type: uint32_t
+    initial_value: "0"
+  - id: esp_start_ms       # ESP32 took over
+    type: uint32_t
+    initial_value: "0"
+  - id: phase              # 0 idle, 1 machine pre-infusion, 2 ESP32 in control
+    type: int
+    initial_value: "0"
+  - id: is_steam           # this pump session is steam (bursts), not a shot
+    type: bool
+    initial_value: "false"
+  - id: is_hot_water       # this pump session is hot water (full power at once), not a shot
+    type: bool
+    initial_value: "false"
+  - id: gap_seen           # the pump line went quiet during this session's pre-infusion phase
+    type: bool
+    initial_value: "false"
+  - id: nonfull_at_start   # pump's pre-infusion-pattern pulse count when the session started
+    type: uint32_t
+    initial_value: "0"
+  - id: shot_profile_name  # profile selected when the shot started
+    type: std::string
+  - id: power_sum          # raw pump power summed over control ticks while the ESP32 runs the pump
+    type: float
+    initial_value: "0"
+  - id: power_n
+    type: uint32_t
+    initial_value: "0"
+  - id: shot_end_ms        # last shot ended (for the restart lockout)
+    type: uint32_t
+    initial_value: "0"
+  - id: pump_pct           # pump power asked for while the ESP32 is in control, % of full
+    type: float
+    initial_value: "0"
+  # Filled in by scale.yaml. NAN = no scale: profile steps then run on their times.
+  - id: cup_g              # net weight in the cup
+    type: float
+    initial_value: "NAN"
+  - id: cup_flow           # g/s
+    type: float
+    initial_value: "NAN"
+  - id: est_bar            # estimated pressure
+    type: float
+    initial_value: "NAN"
+  - id: handover_g         # cup_g when the ESP32 took over
+    type: float
+    initial_value: "NAN"
+  - id: stroke_g           # weight at the last pump stroke
+    type: float
+    initial_value: "NAN"
+
+# Hooks. Other features add to these with `!extend`; empty here, so this feature works without them.
+# They run at once, in the control loop: no delays in them.
+script:
+  - id: shot_started
+    then: []
+  - id: shot_ending        # a shot (not steam or hot water) is over; clean up the measurements
+    parameters: { flush: bool }
+    then: []
+  - id: shot_ended         # then log it
+    parameters: { flush: bool }
+    then: []
+  - id: cup_settled        # scale.yaml: the last shot's drips have settled
+    parameters: { grams: float }
+    then: []
+  - id: phase_changed
+    parameters: { name: string }
+    then: []
+
+select:
+  # ---------------------------------------------------------------------------
+  # SHOT PROFILES. Each one is a text recipe, editable live in "Profile recipe"
+  # (it shows the selected profile's recipe; edits are saved to flash; "Reset
+  # settings" puts these defaults back). The selected profile is saved too.
+  #
+  #   <name> <duration> <power> [until <trigger>] [max <duration>]; ...
+  #
+  #   duration  6s | 1500ms | 0.5s        power  25 (constant) | 25-100 (ramp, then held)
+  #   trigger   4g      cup weight since the button press reaches 4 g
+  #                     (already reached when the step starts = step skipped)
+  #             +4g     4 g more in the cup during this step
+  #             1.5g/s  scale flow rises to 1.5 g/s   (ignored for the first 1 s of
+  #             <1g/s   scale flow falls to 1 g/s      the step; must hold 0.5 s)
+  #   max       with a trigger and a scale, the longest the step may wait (default:
+  #             <duration>). Without a scale a step just runs <duration>.
+  #
+  # t = 0 is when the ESP32 takes over (after the machine's own pre-infusion, unless
+  # handover is Off). Power: % of full, 0 = pause, 100 = full, never below Minimum pump power.
+  # The last step has no trigger: it is held until the shot is stopped (never automatic).
+  # ---------------------------------------------------------------------------
+  - platform: shot_profiles
+    id: profile_select
+    name: "Shot profile"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 1 }
+    icon: mdi:coffee
+    initial_option: ${default_profile}
+    restore_value: true
+    on_value:
+      # Picking another profile by hand during a flush cancels the switch back.
+      - lambda: |-
+          if (id(flush_prev) >= 0 && (int) i != id(profile_select).default_index("${flush_profile}")) {
+            ESP_LOGI("shot", "Flush cancelled: %s picked by hand", x.c_str());
+            id(flush_prev) = -1;
+            id(profile_select).set_flush_to(-1);
+          }
+    machine:
+      name: ${machine_name}
+      typical_pre_infusion: ${typical_pre_infusion}
+      pump: ${pump_model}
+    profiles:
+      # Built-in profiles darkest roast first (see Recommendation), then the Custom slots.
+      - name: "Stock profile"
+        recipe: "Full power 100"
+      - name: "Declining lever"
+        recipe: "Ramp-up 3s 40-100; Peak 4s 100 until 2g/s max 6s; Decline 15s 100-45"
+      - name: "Extended pre-infusion"
+        recipe: "Extra pre-infusion 5s 30 until +2g max 12s; Ramp-up 3s 30-100; Extraction 100"
+      - name: "Spring lever"
+        recipe: "Pre-infusion 8s 25 until +2g max 15s; Rise 3s 25-100; Hold 4s 100 until 2g/s max 6s; Decline 20s 100-40"
+      - name: "Low-flow soak"
+        recipe: "Low-flow soak 8s 15 until +3g max 20s; Ramp-up 3s 15-100; Extraction 100"
+      - name: "Direct lever"
+        recipe: "Saturate 8s 15 until +3g max 20s; Rise 3s 15-100; Extraction 25s 100-50"
+      - name: "Turbo"
+        recipe: "Ramp-up 2s 40-60; Turbo flow 60"
+      - name: "Blooming"
+        recipe: "Bloom 6s 0; Ramp-up 4s 45-100; Extraction 6s 100 until 2g/s max 10s; Taper 10s 100-65"
+      - name: "Adaptive bloom"
+        recipe: "Drip 6s 0; Pressurize 6s 30-100; Peak 3s 100 until 2g/s max 8s; Extraction 20s 85-60"
+      - name: "Custom 1"
+        recipe: ${default_custom_1}
+      - name: "Custom 2"
+        recipe: ${default_custom_2}
+      - name: "Custom 3"
+        recipe: ${default_custom_3}
+      - name: "Custom 4"
+        recipe: ${default_custom_4}
+      - name: "Custom 5"
+        recipe: ${default_custom_5}
+      - name: "Custom 6"
+        recipe: ${default_custom_6}
+      - name: "Custom 7"
+        recipe: ${default_custom_7}
+      - name: "Custom 8"
+        recipe: ${default_custom_8}
+      - name: "Custom 9"
+        recipe: ${default_custom_9}
+      - name: "Custom 10"
+        recipe: ${default_custom_10}
+    # Last entry in the dropdown: pump strength set live by "Manual power".
+    manual_option: "Manual"
+    # Shows and renames the selected profile (empty = its default name).
+    profile_name:
+      name: "Profile name"
+      icon: mdi:rename
+      entity_category: config
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 0 }
+    # Shows and edits the selected profile's recipe.
+    recipe:
+      name: "Profile recipe"
+      icon: mdi:pencil
+      entity_category: config
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 1 }
+    # OK, or the exact error of the last edit (a recipe with an error is not saved).
+    status:
+      name: "Profile status"
+      icon: mdi:check-decagram
+      entity_category: diagnostic
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 2 }
+    # Roast and ratio the selected recipe suits, judged from its shape, e.g. "medium 1:2 18g/36g".
+    recommendation:
+      name: "Recommendation"
+      icon: mdi:coffee-outline
+      dose: 18               # g in, for the output weight
+      web_server: { sorting_group_id: grp_profile, sorting_weight: 3 }
+
+  - platform: template
+    id: handover_mode
+    name: "Pre-infusion handover"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 4 }
+    icon: mdi:swap-horizontal
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_option: ${default_handover_mode}
+    options:
+      - "Auto-detect"   # take over once the machine stops pulsing the pump
+      - "Fixed time"    # take over a set time after the shot starts
+      - "Off"           # ESP32 controls from the first stroke
+
+number:
+  # Used when "Shot profile" is Manual. % of full: 0 = off, 100 = full (Minimum pump power doesn't apply).
+  # Changes apply instantly mid-shot. To calibrate, set Minimum pump power to 0 first:
+  # then this slider is raw power.
+  - platform: template
+    id: manual_power
+    name: "Manual power"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 1.5 }  # under Shot profile (the page shows it for Manual only)
+    icon: mdi:water-pump
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    mode: slider
+    optimistic: true
+    restore_value: true
+    initial_value: ${default_manual_power}
+
+  # Lowest power that still gives steady flow. No recipe can drop the power below it (0 is still
+  # a pause). Manual isn't limited by it.
+  - platform: template
+    id: min_power
+    name: "Minimum pump power"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 6 }
+    icon: mdi:arrow-collapse-down
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 90
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: ${default_min_pump_power}
+
+  # Auto-detect: how long the pump must run steadily before the ESP32 takes over.
+  # Fixed time:  seconds after the shot starts.   Off: not used.
+  - platform: template
+    id: handover_time_s
+    name: "Handover time"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 5 }
+    icon: mdi:timer-sand
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0.3
+    max_value: 20
+    step: 0.1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: ${default_handover_time}
+
+  # How long the pump must be off before the shot counts as over.
+  # Raise it if one shot gets split in two.
+  - platform: template
+    id: shot_end_delay_s
+    name: "Shot end delay"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 7 }
+    icon: mdi:timer-stop-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0.2
+    max_value: 10
+    step: 0.1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: ${default_shot_end_delay}
+
+switch:
+  # Logs Z-C pulse statistics once per second (tag "zcdiag"): see them in the web page's log
+  # panel or with `esphome logs`. Use when shot detection misbehaves.
+  - platform: template
+    id: zc_logging
+    name: "Zero-cross logging"
+    icon: mdi:math-log
+    entity_category: diagnostic
+    web_server: { sorting_group_id: grp_diag, sorting_weight: 4 }
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - lambda: "id(pump).set_diagnostics(true);"
+    turn_off_action:
+      - lambda: "id(pump).set_diagnostics(false);"
+
+button:
+  # Flush: the next shot runs on the stock profile, then the profile before it comes back.
+  - platform: template
+    name: "Flush"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 0 }
+    icon: mdi:water-sync
+    on_press:
+      - lambda: |-
+          const int stock = id(profile_select).default_index("${flush_profile}");
+          const auto cur = id(profile_select).active_index();
+          if (id(shot_running).state || stock < 0 || !cur.has_value()) {
+            ESP_LOGW("shot", "Flush: not now (shot running or no %s)", "${flush_profile}");
+            return;
+          }
+          if (id(flush_prev) >= 0 || (int) *cur == stock) {
+            ESP_LOGI("shot", "Flush: already on %s", id(profile_select).option_at(stock));
+            return;
+          }
+          id(flush_prev) = (int) *cur;
+          id(profile_select).set_flush_to(id(flush_prev));
+          id(profile_select).make_call().set_index(stock).perform();
+          ESP_LOGI("shot", "Flush: next shot on %s, then back to %s", id(profile_select).option_at(stock),
+                   id(profile_select).option_at(id(flush_prev)));
+  - platform: template
+    name: "Reset settings"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 8 }
+    icon: mdi:restore
+    entity_category: config
+    on_press:  # the Configuration section only: profiles, recipes, names and Manual power are kept
+      - select.set: { id: handover_mode, option: "${default_handover_mode}" }
+      - number.set: { id: min_power, value: "${default_min_pump_power}" }
+      - number.set: { id: handover_time_s, value: "${default_handover_time}" }
+      - number.set: { id: shot_end_delay_s, value: "${default_shot_end_delay}" }
+      - logger.log: "Configuration reset to YAML defaults"
+
+binary_sensor:
+  # On while the pump is on. Handy as a Home Assistant automation trigger.
+  - platform: template
+    id: shot_running
+    name: "Shot running"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 2 }
+    icon: mdi:coffee-maker
+    lambda: |-
+      if (id(shot_end_ms) != 0 && !id(shot_running).state &&
+          millis() - id(shot_end_ms) < ${shot_restart_lockout_ms}u)
+        return false;
+      return id(pump).mains_present();
+    filters:
+      - delayed_off: !lambda |-
+          const float s = id(shot_end_delay_s).state;
+          return std::isnan(s) ? 2000u : (uint32_t) (s * 1000.0f);
+    on_press:
+      - lambda: |-
+          id(shot_start_ms) = millis();
+          id(phase) = 1;
+          id(is_steam) = false;
+          id(is_hot_water) = false;
+          id(gap_seen) = false;
+          id(nonfull_at_start) = id(pump).nonfull_pulses();
+          id(shot_profile_name) = std::string(id(profile_select).current_option().c_str());
+          id(power_sum) = 0;
+          id(power_n) = 0;
+          id(cup_g) = NAN;
+          id(handover_g) = NAN;
+          id(stroke_g) = NAN;
+          id(shot_started).execute();
+    on_release:
+      - lambda: |-
+          if (id(is_steam) || id(is_hot_water)) {
+            ESP_LOGI("shot", "%s ended after %.1f s", id(is_steam) ? "Steam" : "Hot water",
+                     (millis() - id(shot_start_ms)) / 1000.0f);
+          } else {
+            ESP_LOGI("shot", "Shot ended after %.1f s", id(shot_time).state);
+            const int prev = id(flush_prev);
+            id(shot_ending).execute(prev >= 0);
+            id(shot_ended).execute(prev >= 0);
+            if (prev >= 0) {  // back to the profile that was selected before the flush
+              id(flush_prev) = -1;
+              id(profile_select).set_flush_to(-1);
+              if ((size_t) prev < id(profile_select).size()) {
+                ESP_LOGI("shot", "Flush done (not logged): back to %s", id(profile_select).option_at(prev));
+                id(profile_select).make_call().set_index(prev).perform();
+              }
+            }
+          }
+          id(phase) = 0;
+          id(shot_end_ms) = millis();
+
+text_sensor:
+  # What's happening now: Idle / Machine pre-infusion / Steam / Hot water / <step name> / Manual
+  - platform: template
+    id: shot_phase
+    name: "Shot phase"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 3 }
+    icon: mdi:format-list-numbered
+
+sensor:
+  # Seconds since the button press. Stops at the last pump stroke, then holds.
+  - platform: template
+    id: shot_time
+    name: "Shot time"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 4 }
+    icon: mdi:timer-outline
+    unit_of_measurement: s
+    accuracy_decimals: 1
+    update_interval: ${sensor_interval_ms}ms
+    lambda: |-
+      if (!id(shot_running).state || !id(pump).mains_present() || id(is_steam) || id(is_hot_water)) return {};
+      return (millis() - id(shot_start_ms)) / 1000.0f;
+
+  # How hard the pump is working: share of mains cycles reaching it (raw %).
+  - platform: template
+    id: pump_power
+    name: "Pump power"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 5 }
+    icon: mdi:gauge
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: ${sensor_interval_ms}ms
+    lambda: "return id(pump).get_level_pct();"
+    filters:
+      - delta: 1
+
+  # Real-mains pulses per second. Bambino, for example: 0 idle, ~120 during its pre-infusion, ~60 at full
+  # power. While the ESP32 runs the pump: about 60 x the share of cycles passed.
+  - platform: template
+    id: line_pulses
+    name: "Line pulses per second"
+    web_server: { sorting_group_id: grp_diag, sorting_weight: 1 }
+    icon: mdi:sine-wave
+    entity_category: diagnostic
+    unit_of_measurement: "/s"
+    accuracy_decimals: 0
+    update_interval: ${sensor_interval_ms}ms
+    lambda: |-
+      return id(pump).take_pulse_count() / (${sensor_interval_ms}.0f / 1000.0f);
+    filters:
+      - lambda: |-
+          static evf::SkipRepeats skip;
+          return skip(x);
+
+  # How long the machine pre-infused before the ESP32 took over. Use it to tune handover.
+  - platform: template
+    id: machine_pi_time
+    name: "Machine pre-infusion time"
+    web_server: { sorting_group_id: grp_diag, sorting_weight: 2 }
+    icon: mdi:timer-sand-complete
+    entity_category: diagnostic
+    unit_of_measurement: s
+    accuracy_decimals: 1
+    update_interval: never
+
+# ---------------------------------------------------------------------------
+# Control loop
+# ---------------------------------------------------------------------------
+interval:
+  - interval: ${sensor_interval_ms}ms
+    then:
+      - lambda: |-
+          auto &s = evf::state;
+          s.shot = id(shot_running).state;
+          s.shot_seconds = id(shot_time).state;
+          s.phase = id(shot_phase).state;
+          s.profile = std::string(id(profile_select).current_option().c_str());
+
+  - interval: ${control_interval}
+    then:
+      - lambda: |-
+          const char *mode = id(handover_mode).current_option().c_str();
+          const bool esp_from_start = mode != nullptr && strcmp(mode, "Off") == 0;
+          const bool fixed = mode != nullptr && strcmp(mode, "Fixed time") == 0;
+          const bool manual = id(profile_select).is_manual();
+          const float handover_s = std::isnan(id(handover_time_s).state) ? 1.0f : id(handover_time_s).state;
+
+          // Power is % of full pump power (0 = off). A profile never goes below Minimum pump power;
+          // Manual runs exactly at its value.
+          const float minp = std::isnan(id(min_power).state) ? 0.0f : id(min_power).state;
+          auto clamped = [&](float p) -> float { return !(p > 0.0f) ? 0.0f : p > 100.0f ? 100.0f : p; };
+          auto floored = [&](float p) -> float {
+            p = clamped(p);
+            return p > 0.0f && p < minp ? minp : p;
+          };
+          auto power_for = [&](float p) -> float { return manual ? clamped(p) : floored(p); };
+          auto set_phase = [&](const char *name) {
+            if (id(shot_phase).state != name) {
+              id(shot_phase).publish_state(name);
+              if (id(phase) != 0) id(phase_changed).execute(name);
+              ESP_LOGI("shot", "Phase: %s", name);
+            }
+          };
+
+          // Idle: preload t=0 power. Stay transparent unless the ESP32 runs from the start.
+          if (id(phase) == 0) {
+            set_phase("Idle");
+            id(pump).set_level(power_for(manual ? id(manual_power).state : id(profile_select).first_power()) / 100.0f);
+            id(pump).set_passthrough(!esp_from_start);
+            return;
+          }
+
+          // Machine pre-infusion: pass through, wait for the handover condition.
+          if (id(phase) == 1) {
+            const uint32_t now = millis();
+            // Not every pump session is a shot. Before any handover, classify it and leave
+            // steam and hot water entirely to the machine until the session ends.
+            //  Steam: short pump bursts, so the line goes quiet and then pumps again.
+            //  Hot water: full power at once, without the ~8 s pre-infusion a shot starts with.
+            if (!esp_from_start && !id(is_steam) && !id(is_hot_water) && (${detect_steam} || ${detect_hot_water})) {
+              const uint32_t since = id(pump).ms_since_valid();
+              if (since > ${steam_gap_ms}u) {
+                id(gap_seen) = true;
+              } else if (${detect_steam} && id(gap_seen) && since < 50) {
+                id(is_steam) = true;
+                ESP_LOGI("shot", "Steam detected (pump bursts): passing through");
+              }
+              if (${detect_hot_water} && !id(is_steam) && id(pump).continuous_ms() >= ${hot_water_full_ms}u &&
+                  id(pump).nonfull_pulses() - id(nonfull_at_start) < ${hot_water_max_pi_pulses}u) {
+                id(is_hot_water) = true;
+                ESP_LOGI("shot", "Hot water detected (full power, no pre-infusion): passing through");
+              }
+            }
+            if (id(is_steam) || id(is_hot_water)) {
+              set_phase(id(is_steam) ? "Steam" : "Hot water");
+              id(pump).set_passthrough(true);
+              return;
+            }
+            bool handover;
+            if (esp_from_start) {
+              handover = true;
+            } else if (fixed) {
+              handover = (now - id(shot_start_ms)) >= (uint32_t) (handover_s * 1000.0f);
+            } else {
+              handover = id(pump).continuous_ms() >= (uint32_t) (handover_s * 1000.0f);
+            }
+            if (!handover) {
+              set_phase("Machine pre-infusion");
+              id(pump).set_passthrough(true);
+              return;
+            }
+            id(phase) = 2;
+            id(esp_start_ms) = now;
+            const float pi_s = (now - id(shot_start_ms)) / 1000.0f;
+            id(machine_pi_time).publish_state(pi_s);
+            id(handover_g) = id(cup_g);
+            ESP_LOGI("shot", "Handover to %s after %.1f s (%.1f g in the cup)",
+                     id(profile_select).current_option().c_str(), pi_s, id(cup_g));
+            id(profile_select).start_shot();
+            id(pump).set_level(power_for(manual ? id(manual_power).state
+                                               : id(profile_select).run(0, id(cup_g), id(cup_flow))) / 100.0f);
+            id(pump).set_passthrough(false);
+            return;
+          }
+
+          // ESP32 in control (profile or manual).
+          const float t = (millis() - id(esp_start_ms)) / 1000.0f;
+          float pct;
+          if (manual) {
+            set_phase("Manual");
+            pct = clamped(id(manual_power).state);
+          } else {
+            pct = floored(id(profile_select).run(t, id(cup_g), id(cup_flow)));
+            set_phase(id(profile_select).run_step_name());
+          }
+          id(pump).set_level(pct / 100.0f);
+          id(pump_pct) = pct;
+          id(power_sum) += pct;
+          id(power_n)++;
+          id(pump).set_passthrough(false);

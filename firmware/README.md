@@ -7,28 +7,48 @@ This page is for changing or extending the firmware. Building the hardware and i
 [main README](../README.md), and everyday use is in [Using EspressoVibeFlow](../docs/using.md).
 
 ## Layers
-The configuration comes in three layers. Substitutions in a lower layer override the ones above it.
-
 | Layer | File | Holds |
 |---|---|---|
-| Core | `core.yaml` | The generic firmware, with the entities, control loop, built-in profiles and generic tuning. No machine values |
-| Machine | `machines/<machine>.yaml` | Everything that depends on the machine, such as zero-cross widths, its pre-infusion, steam and hot-water detection, mains frequency, minimum power, pump curve. Start from `machines/_template.yaml` |
-| Device | e.g. `bambino-pump.yaml` | Your device's name, pins and defaults for the profile, manual power and custom recipes. Includes the other two as packages |
+| Core | `core.yaml` | What every build needs: Wi-Fi, web page, Home Assistant, updates, logging. Controls nothing by itself |
+| Features | `features/*.yaml` | One file per optional feature, with its entities, logic and generic tuning. No machine values |
+| Machine | `machines/<machine>.yaml` | Everything that depends on the machine, as substitutions. Start from `machines/_template.yaml` |
+| Device | e.g. `bambino-pump.yaml`, `delonghi-ecp.yaml` | Your device's name, pins, defaults and list of features. Includes the others as packages |
 
-A machine file that leaves out a required value fails `esphome config`. The full list is at the top
-of `core.yaml`.
+The device file overrides the rest. Each feature lists the machine values it needs at its top, and
+`esphome config` fails if one is missing.
+
+## Features
+| File | Needs | Adds |
+|---|---|---|
+| `flow.yaml` | | Pump dimmer, shot profiles, shot detection and handover |
+| `scale.yaml` | `flow` | Bookoo scale, weight triggers, estimated pressure |
+| `history.yaml` | `flow` | Shot history, live chart |
+| `temperature.yaml` | | MAX31855 boiler temperature |
+| `heater.yaml` | `temperature` | SSR heater control |
+| `mode-switch.yaml` | `heater` | Brew / Off / Steam switch |
+| `oled.yaml` | | Display |
+
+Features work together without depending on each other:
+
+- `flow.yaml` has empty hook scripts (`shot_started`, `shot_ending`, `shot_ended`, `phase_changed`,
+  `cup_settled`) that others add to with `!extend`. They run inside the control loop, so no delays in them.
+- `shared_state.h` holds what the display and the restart check need. Each feature fills in its part.
 
 ## Files
 | Path | Contents |
 |---|---|
 | `components/psm_pump/` | The pump driver, with pulse-skip modulation and zero-cross detection by pulse width. `pump_curve.h` turns flow into estimated pressure |
+| `components/boiler_heater/` | Heater control. `heater.h` has the modes, limits and fault checks, `pid.h` the PID and autotune, `mode_switch.h` the switch. All plain C++ except the small ESPHome wrapper |
 | `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
 | `components/shot_log/` | Shot history (last 20 shots) and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` (`n=live` for the shot running now) |
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
 | `web/profiles.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
 | `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |
+| `shared_state.h`, `screen_timer.h` | What features tell each other, and the OLED's off timer |
 | `bench.yaml`, `bench-test.yaml` | A bench device that simulates a machine on your desk (no mains, no dimmer), and the package it adds |
 | `tests/parser_test.cpp` | Host test for the recipe parser, step runner, recommendation and pump curve |
+| `tests/heater_test.cpp`, `tests/boiler_model.h` | Host test for the heater, switch and screen timer against simulated boilers |
+| `tests/check_builds.sh` | Validates the example devices and every mix of features |
 | `tests/convert_test.js` | Host test for the Decent and GaggiMate import (node) |
 | `tests/shot_sim.cpp`, `tests/sim_view.html` | Offline shot simulator, and a page that shows its result with the real web page code |
 | `secrets.yaml.example` | Copy to `secrets.yaml` and fill in |
@@ -40,11 +60,13 @@ cd firmware
 ../.venv/bin/esphome compile bambino-pump.yaml
 ../.venv/bin/esphome run bambino-pump.yaml --device <IP>
 g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
+g++ -std=c++17 -o /tmp/ht tests/heater_test.cpp && /tmp/ht
 node tests/convert_test.js
+tests/check_builds.sh                                 # every mix of features
 ```
-The parser, runner and pump curve are plain C++, so the host test runs without ESPHome. Before
-flashing a device that's in use, check that *Shot running* is off, because the reboot cuts the pump
-and aborts a running shot. Using the IP address instead of `bambino-pump.local` avoids a 5 s mDNS
+The parser, runner, pump curve and heater are plain C++, so the host tests run without ESPHome. Before
+flashing a device that's in use, check that *Shot running* is off and *Heater status* is Off, because
+the reboot cuts the pump and turns the heater off. Using the IP address instead of `bambino-pump.local` avoids a 5 s mDNS
 delay on macOS.
 
 ## Simulating a shot
@@ -72,7 +94,7 @@ profile timing, the web page and the history, but not the scale. Never connect a
 running it.
 
 ## Generic tuning
-These live in `core.yaml` and can be overridden in a device file:
+These live in the feature files and can be overridden in a device file:
 
 | Substitution | Default | What it does |
 |---|---|---|

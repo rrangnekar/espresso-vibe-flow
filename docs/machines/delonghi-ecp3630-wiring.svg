@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 1410" font-family="system-ui,-apple-system,Segoe UI,sans-serif">
+<rect width="1220" height="1410" fill="#fff"/>
+<text x="20" y="32" font-size="20" text-anchor="start" fill="#191919" font-weight="600">DeLonghi ECP3630: modified wiring (US 120 V)</text>
+<text x="20" y="54" font-size="13" text-anchor="start" fill="#555">One SSR in place of both thermostats, controlled by an ESP32. The knob, pump, lamps and thermal fuse stay.</text>
+<rect x="20" y="70" width="34" height="20" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="62" y="85" font-size="13" text-anchor="start" fill="#191919" font-weight="600">new</text>
+<rect x="120" y="70" width="34" height="20" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="162" y="85" font-size="13" text-anchor="start" fill="#191919" font-weight="600">optional: pump dimmer (flow profiling). Not tested on this machine</text>
+<rect x="700" y="70" width="34" height="20" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="742" y="85" font-size="13" text-anchor="start" fill="#191919" font-weight="600">stock</text>
+<rect x="10" y="105" width="1200" height="560" rx="8" fill="#fff8f6" stroke="#c62828" stroke-dasharray="7 5"/>
+<text x="24" y="129" font-size="14" text-anchor="start" fill="#c62828" font-weight="600">MAINS SIDE: 120 V, lethal. Unplug before opening.</text>
+<polyline points="100,175 100,255" fill="none" stroke="#1565c0" stroke-width="4"/>
+<polyline points="1120,175 1120,455" fill="none" stroke="#111" stroke-width="4"/>
+<text x="110" y="165" font-size="13" text-anchor="middle" fill="#1565c0" font-weight="600">CORD: blue</text>
+<text x="1110" y="165" font-size="13" text-anchor="middle" fill="#111" font-weight="600">CORD: black</text>
+<polyline points="100,255 150,255" fill="none" stroke="#1565c0" stroke-width="3"/>
+<circle cx="158" cy="255" r="5" fill="#fff" stroke="#333" stroke-width="2"/><circle cx="212" cy="255" r="5" fill="#fff" stroke="#333" stroke-width="2"/>
+<polyline points="162,252 206,233" fill="none" stroke="#333" stroke-width="3"/>
+<polyline points="150,255 153,255" fill="none" stroke="#1565c0" stroke-width="3"/>
+<polyline points="217,255 220,255" fill="none" stroke="#1565c0" stroke-width="3"/>
+<text x="185" y="277" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">4 front to B</text>
+<text x="185" y="293" font-size="12" text-anchor="middle" fill="#191919">closed at Steam, On, Pump</text>
+<polyline points="220,255 310,255" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="310" y="231" width="110" height="48" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="365.0" y="252.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Thermal fuse</text>
+<text x="365.0" y="268.0" font-size="12" text-anchor="middle" fill="#191919">in a sleeve</text>
+<polyline points="420,255 460,255" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="460" y="227" width="120" height="56" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="520.0" y="260.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Boiler heater</text>
+<polyline points="580,255 690,255" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="690" y="223" width="150" height="64" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="765.0" y="244.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">HEATER SSR</text>
+<text x="765.0" y="260.0" font-size="12" text-anchor="middle" fill="#191919">on a heatsink</text>
+<text x="765.0" y="276.0" font-size="12" text-anchor="middle" fill="#191919">output 1 and 2</text>
+<polyline points="840,255 1120,255" fill="none" stroke="#111" stroke-width="3"/>
+<text x="860" y="275" font-size="12" text-anchor="start" fill="#191919">all wires from the brew thermostat</text>
+<polyline points="640,255 640,195 864,195" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="640" cy="255" r="5" fill="#c62828"/>
+<polyline points="896,195 1120,195" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="880" cy="195" r="16" fill="#bfe8c4" stroke="#333" stroke-width="1.5"/>
+<polyline points="869,184 891,206" fill="none" stroke="#333" stroke-width="1.5"/>
+<polyline points="869,206 891,184" fill="none" stroke="#333" stroke-width="1.5"/>
+<text x="880" y="195" font-size="12" text-anchor="middle" fill="#191919"></text>
+<text x="852" y="187" font-size="12" text-anchor="end" fill="#191919">Green lamp: now lit while the heater is off</text>
+<polyline points="270,255 270,345 624,345" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="270" cy="255" r="5" fill="#c62828"/>
+<polyline points="656,345 1120,345" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="640" cy="345" r="16" fill="#f6bcbc" stroke="#333" stroke-width="1.5"/>
+<polyline points="629,334 651,356" fill="none" stroke="#333" stroke-width="1.5"/>
+<polyline points="629,356 651,334" fill="none" stroke="#333" stroke-width="1.5"/>
+<text x="640" y="345" font-size="12" text-anchor="middle" fill="#191919"></text>
+<text x="664" y="337" font-size="12" text-anchor="start" fill="#191919">Red lamp</text>
+<polyline points="270,345 270,455 330,455" fill="none" stroke="#c62828" stroke-width="3"/>
+<circle cx="270" cy="345" r="5" fill="#c62828"/>
+<circle cx="338" cy="455" r="5" fill="#fff" stroke="#333" stroke-width="2"/><circle cx="392" cy="455" r="5" fill="#fff" stroke="#333" stroke-width="2"/>
+<polyline points="342,452 386,433" fill="none" stroke="#333" stroke-width="3"/>
+<polyline points="330,455 333,455" fill="none" stroke="#c62828" stroke-width="3"/>
+<polyline points="397,455 400,455" fill="none" stroke="#c62828" stroke-width="3"/>
+<text x="365" y="477" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">B to 4 back</text>
+<text x="365" y="493" font-size="12" text-anchor="middle" fill="#191919">closed at Pump only</text>
+<polyline points="400,455 500,455" fill="none" stroke="#7a4a2b" stroke-width="3"/>
+<text x="425" y="445" font-size="12" text-anchor="start" fill="#191919">brown</text>
+<rect x="500" y="415" width="170" height="80" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="585.0" y="452.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">ROBOTDYN DIMMER</text>
+<text x="585.0" y="468.0" font-size="12" text-anchor="middle" fill="#191919">mains side</text>
+<text x="508" y="431" font-size="11" text-anchor="start" fill="#191919" font-weight="600">L-IN</text>
+<text x="662" y="431" font-size="11" text-anchor="end" fill="#191919" font-weight="600">L-OUT</text>
+<text x="593" y="490" font-size="11" text-anchor="start" fill="#191919" font-weight="600">N</text>
+<polyline points="670,455 830,455" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="830" y="431" width="110" height="48" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="885.0" y="460.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Pump</text>
+<polyline points="940,455 1120,455" fill="none" stroke="#111" stroke-width="3"/>
+<circle cx="1010" cy="455" r="5" fill="#111"/>
+<polyline points="585,495 585,530 1010,530 1010,455" fill="none" stroke="#111" stroke-width="2.5"/>
+<text x="600" y="522" font-size="12" text-anchor="start" fill="#191919">dimmer N, from the pump's other wire</text>
+<circle cx="1120" cy="195" r="5" fill="#111"/>
+<circle cx="1120" cy="255" r="5" fill="#111"/>
+<circle cx="1120" cy="345" r="5" fill="#111"/>
+<circle cx="1120" cy="455" r="5" fill="#111"/>
+<circle cx="100" cy="255" r="5" fill="#1565c0"/>
+<text x="24" y="593" font-size="12" text-anchor="start" fill="#191919">Removed: both thermostats, the grey wire between them, and the grey wire to knob contact 2 (insulate or remove it at both ends).</text>
+<text x="24" y="613" font-size="12" text-anchor="start" fill="#191919">Without the dimmer, brown goes straight to the pump as stock. The dimmer is for the pump only, never the heater.</text>
+<text x="24" y="645" font-size="13" text-anchor="start" fill="#c62828" font-weight="600">Knob Off breaks one side only: the SSR and heater can still be live. Unplug before touching anything.</text>
+<rect x="10" y="680" width="1200" height="720" rx="8" fill="#f3f7ff" stroke="#1565c0" stroke-dasharray="7 5"/>
+<text x="24" y="704" font-size="14" text-anchor="start" fill="#1565c0" font-weight="600">CONTROL SIDE: 3.3 V and 5 V. Never joined to the mains side.</text>
+<rect x="60" y="725" width="200" height="662" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="75" y="755" font-size="14" text-anchor="start" fill="#191919" font-weight="600">ESP32</text>
+<text x="75" y="773" font-size="12" text-anchor="start" fill="#191919">own 5 V USB supply</text>
+<text x="250" y="810" font-size="12" text-anchor="end" fill="#191919">GPIO17</text>
+<polyline points="260,805 320,805" fill="none" stroke="#444" stroke-width="2.5"/>
+<rect x="320" y="798" width="50" height="14" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="345" y="793" font-size="12" text-anchor="middle" fill="#191919">1k</text>
+<polyline points="370,805 460,805" fill="none" stroke="#444" stroke-width="2.5"/>
+<circle cx="410" cy="805" r="5" fill="#444"/>
+<polyline points="410,805 410,813" fill="none" stroke="#444" stroke-width="2"/>
+<rect x="403" y="813" width="14" height="50" fill="#fff" stroke="#333" stroke-width="2"/>
+<text x="422" y="843" font-size="12" text-anchor="start" fill="#191919"></text>
+<text x="396" y="843" font-size="12" text-anchor="end" fill="#191919">10k</text>
+<polyline points="410,863 410,871" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="401,871 419,871" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="404,875 416,875" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="407,879 413,879" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="460,787 460,823" fill="none" stroke="#333" stroke-width="4"/>
+<polyline points="460,797 490,777 640,777" fill="none" stroke="#444" stroke-width="2.5"/>
+<polyline points="460,813 490,833 490,841" fill="none" stroke="#444" stroke-width="2.5"/>
+<polyline points="490,841 490,849" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="481,849 499,849" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="484,853 496,853" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="487,857 493,857" fill="none" stroke="#444" stroke-width="2"/>
+<path d="M490 833 l-12 -2 l6 -9 z" fill="#333"/>
+<text x="506" y="810" font-size="12" text-anchor="start" fill="#191919">NPN, e.g. MPS2222A</text>
+<text x="502" y="771" font-size="11" text-anchor="start" fill="#191919">C</text>
+<text x="498" y="837" font-size="11" text-anchor="start" fill="#191919">E</text>
+<text x="446" y="799" font-size="11" text-anchor="start" fill="#191919">B</text>
+<rect x="640" y="749" width="180" height="56" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="730.0" y="774.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">HEATER SSR</text>
+<text x="730.0" y="790.0" font-size="12" text-anchor="middle" fill="#191919">input: 4 (-)      3 (+)</text>
+<polyline points="820,777 870,777" fill="none" stroke="#d35f00" stroke-width="3"/>
+<text x="876" y="782" font-size="13" text-anchor="start" fill="#d35f00" font-weight="600">+5 V, from the ESP32 5V/VIN pin</text>
+<rect x="500" y="895" width="190" height="136" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="610" y="963.0" font-size="14" text-anchor="middle" fill="#191919" font-weight="600">MAX31855</text>
+<text x="610" y="981.0" font-size="12" text-anchor="middle" fill="#191919">K-type reader</text>
+<text x="250" y="920" font-size="12" text-anchor="end" fill="#191919">GPIO16</text>
+<polyline points="260,915 500,915" fill="none" stroke="#d35f00" stroke-width="2.5"/>
+<text x="510" y="920" font-size="12" text-anchor="start" fill="#191919" font-weight="600">CLK</text>
+<text x="250" y="944" font-size="12" text-anchor="end" fill="#191919">GPIO5</text>
+<polyline points="260,939 500,939" fill="none" stroke="#2e7d32" stroke-width="2.5"/>
+<text x="510" y="944" font-size="12" text-anchor="start" fill="#191919" font-weight="600">DO</text>
+<text x="250" y="968" font-size="12" text-anchor="end" fill="#191919">GPIO15</text>
+<polyline points="260,963 500,963" fill="none" stroke="#1565c0" stroke-width="2.5"/>
+<text x="510" y="968" font-size="12" text-anchor="start" fill="#191919" font-weight="600">CS</text>
+<text x="250" y="992" font-size="12" text-anchor="end" fill="#191919">3V3</text>
+<polyline points="260,987 500,987" fill="none" stroke="#c62828" stroke-width="2.5"/>
+<text x="510" y="992" font-size="12" text-anchor="start" fill="#191919" font-weight="600">VCC</text>
+<text x="250" y="1016" font-size="12" text-anchor="end" fill="#191919">GND</text>
+<polyline points="260,1011 500,1011" fill="none" stroke="#111" stroke-width="2.5"/>
+<text x="510" y="1016" font-size="12" text-anchor="start" fill="#191919" font-weight="600">GND</text>
+<text x="682" y="932" font-size="12" text-anchor="end" fill="#191919" font-weight="600">T+</text>
+<text x="682" y="1004" font-size="12" text-anchor="end" fill="#191919" font-weight="600">T-</text>
+<polyline points="690,927 930,927" fill="none" stroke="#c62828" stroke-width="3"/>
+<polyline points="690,999 930,999" fill="none" stroke="#1565c0" stroke-width="3"/>
+<circle cx="770" cy="927" r="5" fill="#c62828"/>
+<circle cx="770" cy="999" r="5" fill="#1565c0"/>
+<polyline points="770,927 770,960" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="770,968 770,999" fill="none" stroke="#444" stroke-width="2"/>
+<polyline points="758,960 782,960" fill="none" stroke="#333" stroke-width="3"/>
+<polyline points="758,968 782,968" fill="none" stroke="#333" stroke-width="3"/>
+<text x="790" y="968" font-size="12" text-anchor="start" fill="#191919">10 nF</text>
+<rect x="930" y="903" width="200" height="120" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="1030.0" y="952.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">K-type probe</text>
+<text x="1030.0" y="968.0" font-size="12" text-anchor="middle" fill="#191919">ring under a thermostat nut</text>
+<text x="1030.0" y="984.0" font-size="12" text-anchor="middle" fill="#191919">on the boiler, clamped firmly</text>
+<rect x="500" y="1050" width="190" height="112" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="625" y="1106.0" font-size="14" text-anchor="middle" fill="#191919" font-weight="600">OLED 0.96 in</text>
+<text x="625" y="1124.0" font-size="12" text-anchor="middle" fill="#191919">SSD1306, I2C</text>
+<text x="250" y="1075" font-size="12" text-anchor="end" fill="#191919">GPIO23</text>
+<polyline points="260,1070 500,1070" fill="none" stroke="#00838f" stroke-width="2.5"/>
+<text x="510" y="1075" font-size="12" text-anchor="start" fill="#191919" font-weight="600">SCL</text>
+<text x="250" y="1099" font-size="12" text-anchor="end" fill="#191919">GPIO22</text>
+<polyline points="260,1094 500,1094" fill="none" stroke="#8e24aa" stroke-width="2.5"/>
+<text x="510" y="1099" font-size="12" text-anchor="start" fill="#191919" font-weight="600">SDA</text>
+<text x="250" y="1123" font-size="12" text-anchor="end" fill="#191919">3V3</text>
+<polyline points="260,1118 500,1118" fill="none" stroke="#c62828" stroke-width="2.5"/>
+<text x="510" y="1123" font-size="12" text-anchor="start" fill="#191919" font-weight="600">VCC</text>
+<text x="250" y="1147" font-size="12" text-anchor="end" fill="#191919">GND</text>
+<polyline points="260,1142 500,1142" fill="none" stroke="#111" stroke-width="2.5"/>
+<text x="510" y="1147" font-size="12" text-anchor="start" fill="#191919" font-weight="600">GND</text>
+<rect x="500" y="1175" width="190" height="88" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" />
+<text x="625" y="1219.0" font-size="14" text-anchor="middle" fill="#191919" font-weight="600">SWITCH</text>
+<text x="625" y="1237.0" font-size="12" text-anchor="middle" fill="#191919">ON-OFF-ON</text>
+<text x="250" y="1200" font-size="12" text-anchor="end" fill="#191919">GPIO4</text>
+<polyline points="260,1195 500,1195" fill="none" stroke="#d35f00" stroke-width="2.5"/>
+<text x="510" y="1200" font-size="12" text-anchor="start" fill="#191919" font-weight="600">Brew</text>
+<text x="250" y="1224" font-size="12" text-anchor="end" fill="#191919">GPIO21</text>
+<polyline points="260,1219 500,1219" fill="none" stroke="#2e7d32" stroke-width="2.5"/>
+<text x="510" y="1224" font-size="12" text-anchor="start" fill="#191919" font-weight="600">Steam</text>
+<text x="250" y="1248" font-size="12" text-anchor="end" fill="#191919">GND</text>
+<polyline points="260,1243 500,1243" fill="none" stroke="#111" stroke-width="2.5"/>
+<text x="510" y="1248" font-size="12" text-anchor="start" fill="#191919" font-weight="600">middle</text>
+<rect x="500" y="1270" width="190" height="112" rx="5" fill="#d8f1da" stroke="#333" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="625" y="1326.0" font-size="14" text-anchor="middle" fill="#191919" font-weight="600">DIMMER</text>
+<text x="625" y="1344.0" font-size="12" text-anchor="middle" fill="#191919">logic side</text>
+<text x="250" y="1295" font-size="12" text-anchor="end" fill="#191919">GPIO18</text>
+<polyline points="260,1290 500,1290" fill="none" stroke="#d35f00" stroke-width="2.5"/>
+<text x="510" y="1295" font-size="12" text-anchor="start" fill="#191919" font-weight="600">Z-C</text>
+<text x="250" y="1319" font-size="12" text-anchor="end" fill="#191919">GPIO19</text>
+<polyline points="260,1314 500,1314" fill="none" stroke="#2e7d32" stroke-width="2.5"/>
+<text x="510" y="1319" font-size="12" text-anchor="start" fill="#191919" font-weight="600">DIM / PSM</text>
+<text x="250" y="1343" font-size="12" text-anchor="end" fill="#191919">3V3</text>
+<polyline points="260,1338 500,1338" fill="none" stroke="#c62828" stroke-width="2.5"/>
+<text x="510" y="1343" font-size="12" text-anchor="start" fill="#191919" font-weight="600">VCC</text>
+<text x="250" y="1367" font-size="12" text-anchor="end" fill="#191919">GND</text>
+<polyline points="260,1362 500,1362" fill="none" stroke="#111" stroke-width="2.5"/>
+<text x="510" y="1367" font-size="12" text-anchor="start" fill="#191919" font-weight="600">GND</text>
+<text x="710" y="1087" font-size="13" text-anchor="start" fill="#191919" font-weight="600">Sensor, OLED and dimmer take VCC from 3V3, not 5 V.</text>
+<text x="710" y="1107" font-size="12" text-anchor="start" fill="#191919">Ground symbol = ESP32 GND. It never connects to neutral or earth.</text>
+<text x="710" y="1212" font-size="12" text-anchor="start" fill="#191919">Low voltage only. The ESP32 has the pull-up resistors.</text>
+<text x="710" y="1307" font-size="12" text-anchor="start" fill="#191919">Z-C tells the ESP32 when the pump is called for.</text>
+<text x="710" y="1327" font-size="12" text-anchor="start" fill="#191919">DIM sets the pump power by skipping mains cycles.</text>
+</svg>

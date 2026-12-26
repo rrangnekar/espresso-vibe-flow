@@ -1,0 +1,47 @@
+# =============================================================================
+# MACHINE: DeLonghi ECP3630, US 120 V / 60 Hz, single boiler, vibratory pump.
+# Boiler values measured on one machine; see docs/machines/delonghi-ecp3630.md.
+# Pump values (flow.yaml) are NOT measured yet.
+# =============================================================================
+substitutions:
+  machine_name: "DeLonghi ECP3630"
+
+  # ---- Boiler (temperature.yaml, heater.yaml). Limits are at the sensor -----------
+  boiler_brew_max: "115"           # C
+  boiler_steam_max: "140"
+  boiler_trip: "155"               # off with a fault, well before the machine's thermal fuse
+  boiler_heat_rate: "0.95"         # C/s at full power, boiler full
+  boiler_heat_lag: "30"            # s until the sensor sees most of the heat
+  boiler_heat_loss: "0.0007"
+  steam_ready_below: "20"          # steam is usable this far below its target, and still rising
+
+  default_brew_temperature: "93"   # C, as displayed
+  default_steam_temperature: "120"
+  default_brew_offset: "18"        # sensor minus water. A sensor under the thermostat nut runs hotter
+  default_steam_offset: "15"
+  default_pid_kp: "22"
+  default_pid_ki: "0.02"
+  default_pid_kd: "400"
+
+  # ---- Pump (flow.yaml, scale.yaml). Template values: measure before relying on them ---
+  # The knob switches the pump. There is no pre-infusion, and steam doesn't use the pump. Hot water
+  # uses the same knob position as a shot, so it can't be told apart: use Stock profile for it.
+  mains_frequency: 60Hz
+  zc_valid_width_min: 250us
+  zc_valid_width_max: 6ms
+  zc_full_width_max: 1200us
+  shot_start_pulses: "4"
+  shot_start_max_gap: 40ms
+  typical_pre_infusion: 0s
+  default_handover_mode: "Off"     # the ESP32 runs the pump from the first stroke
+  default_handover_time: "1.0"
+  detect_steam: "false"
+  steam_gap_ms: "200"
+  detect_hot_water: "false"
+  hot_water_full_ms: "300"
+  hot_water_max_pi_pulses: "30"
+  shot_restart_lockout_ms: "0"
+  scale_tare_delay_ms: "500"
+  default_min_pump_power: "10"
+  pump_model: ""
+  pump_curve: ""

@@ -3,7 +3,8 @@
 > ⚠️ **Use at your own risk.** This involves a machine on mains voltage. The authors are not
 > responsible or liable for any damage, loss, injury or other incident. See [DISCLAIMER.md](../DISCLAIMER.md).
 
-This page uses the Breville Bambino as the example. Building and installing are covered in the
+This page covers flow profiling, with the Breville Bambino as the example. For the boiler see
+[Temperature monitoring and control](temperature-control.md). Building and installing are covered in the
 [main README](../README.md).
 
 ## How a shot works
@@ -19,7 +20,7 @@ This page uses the Breville Bambino as the example. Building and installing are 
 ## The web page and Home Assistant
 The web page (`http://bambino-pump.local`) shows, from top to bottom, Live shot, Shot, Shot history,
 Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
-selected shot profile's name and its recommendation under it. Home Assistant gets the same 25 entities. Every change
+selected shot profile's name and its recommendation under it. Home Assistant gets the same entities. Parts of the page whose feature isn't in the build are left out. Every change
 is saved to flash within 5 s.
 
 | Group | Entities |

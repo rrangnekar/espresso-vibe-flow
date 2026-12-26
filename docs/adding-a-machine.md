@@ -3,9 +3,14 @@
 > ⚠️ **Use at your own risk.** This involves mains voltage. The authors are not responsible or liable
 > for any damage, loss, injury or other incident arising from its use. See [DISCLAIMER.md](../DISCLAIMER.md).
 
-The firmware assumes only two things. The machine's own board switches a vibratory (Ulka-style)
-pump on and off, and the dimmer sits in series with that pump. Everything else about a particular machine
-goes in a machine file under `firmware/machines/`.
+Everything about a particular machine goes in a machine file under `firmware/machines/`. You only
+need the values for the features you use:
+
+- **Flow profiling** needs a vibratory (Ulka-style) pump that the machine switches on and off, with the
+  dimmer in series. Follow the steps below.
+- **Temperature control** needs a boiler with thermostats that an SSR can replace. See
+  [Setting up a machine](temperature-control.md#setting-up-a-machine).
+- Machines with both can use both.
 
 ## 1. Create the files
 ```bash
@@ -13,7 +18,8 @@ cd firmware
 cp machines/_template.yaml machines/<brand>-<model>.yaml
 cp bambino-pump.yaml <your-device>.yaml
 ```
-In the device file, change `device_name`, `friendly_name`, the pins and the `machine:` package path.
+In the device file, change `device_name`, `friendly_name`, the pins and the `machine:` package path, and
+keep the feature lines you want. `delonghi-ecp.yaml` is the example for temperature control.
 
 ## 2. Measure the zero-cross signal
 [How the zero-cross pulses work](zero-cross.md) explains what you're looking at.

@@ -12,6 +12,7 @@
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/component.h"
+#include "esphome/core/defines.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "esphome/core/preferences.h"
@@ -262,6 +263,9 @@ class ShotProfileSelect : public select::Select, public Component {
     char pi[32];
     snprintf(pi, sizeof(pi), ",\"machine_pi\":%.1f", this->machine_pi_s_);
     o += pi;
+#ifdef USE_SHOT_LOG
+    o += ",\"history\":true";  // the page shows the Live shot chart and Shot history
+#endif
     o += ",\"pump\":";
     json_str_(o, this->pump_model_);
     o += ",\"active\":";

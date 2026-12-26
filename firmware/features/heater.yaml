@@ -1,0 +1,228 @@
+# =============================================================================
+# FEATURE: brew and steam temperature control. One SSR in place of the machine's thermostats.
+# Needs temperature.yaml. Read docs/temperature-control.md first: this code replaces the thermostats.
+# ALWAYS starts Off. Heats only after Brew or Steam is chosen on the page, in Home Assistant or
+# with the switch (mode-switch.yaml). Logic: components/boiler_heater/heater.h.
+#
+# The machine file must set: boiler_brew_max, boiler_steam_max, boiler_trip, boiler_heat_rate,
+#   boiler_heat_lag, boiler_heat_loss, steam_ready_below, default_brew_temperature,
+#   default_steam_temperature, default_steam_offset, default_pid_kp, default_pid_ki, default_pid_kd.
+# =============================================================================
+
+substitutions:
+  ssr_pin: GPIO17                  # through a transistor; its 10k resistor keeps the SSR off while the ESP32 starts
+  default_fast_heat_below: "7"
+
+# Heater off before a wireless update
+ota:
+  - id: !extend ota_update
+    on_begin:
+      - lambda: "id(heater).off();"
+
+output:
+  - platform: gpio
+    id: ssr
+    pin: ${ssr_pin}
+
+boiler_heater:
+  id: heater
+  output: ssr
+  brew_max: ${boiler_brew_max}
+  steam_max: ${boiler_steam_max}
+  trip: ${boiler_trip}
+  heat_rate: ${boiler_heat_rate}
+  heat_lag: ${boiler_heat_lag}
+  heat_loss: ${boiler_heat_loss}
+  steam_ready_below: ${steam_ready_below}
+
+sensor:
+  - id: !extend probe
+    on_value:
+      - lambda: "id(heater).sample(x == 0.0f && id(electronics).get_raw_state() == 0.0f ? NAN : x, millis());"
+  - platform: template
+    name: "Heater power"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 9 }
+    icon: mdi:heating-coil
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 2s
+    lambda: "return id(heater).duty() * 100;"
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          using esphome::boiler_heater::Gains;
+          const bool steam = id(heater).mode() == esphome::boiler_heater::Mode::Steam;
+          id(steam_offset_used) = steam;
+          id(temp_offset) = steam ? id(steam_offset).state : id(brew_offset).state;
+          id(heater).targets(id(brew_temperature).state + id(brew_offset).state,
+                             id(steam_temperature).state + id(steam_offset).state);
+          id(heater).fastBelow(id(fast_heat_below).state);
+          id(heater).gains({id(pid_kp).state, id(pid_ki).state, id(pid_kd).state});
+          Gains g;
+          if (id(heater).tuned(g)) {  // autotune done: saved, and shown in the PID boxes
+            id(pid_kp).make_call().set_value(g.kp).perform();
+            id(pid_ki).make_call().set_value(g.ki).perform();
+            id(pid_kd).make_call().set_value(g.kd).perform();
+          }
+  - interval: ${sensor_interval_ms}ms
+    then:
+      - lambda: |-
+          using namespace esphome::boiler_heater;
+          const Mode m = id(heater).mode();
+          const bool heating_mode = m == Mode::Brew || m == Mode::Steam;
+          std::string text = id(heater).status();
+          if (heating_mode) text = std::string(id(heater).modeName()) + ": " + text;
+          if (id(heater_status).state != text) id(heater_status).publish_state(text);
+          id(heater_ready).publish_state(id(heater).ready());
+
+          // For the OLED and the restart check
+          auto &s = evf::state;
+          s.has_heater = true;
+          s.heater_on = m != Mode::Off;
+          s.fault = id(heater).fault() != Fault::None;
+          if (heating_mode)
+            s.heater_label = str_sprintf("%s %.0f°", id(heater).modeName(),
+                                         m == Mode::Steam ? id(steam_temperature).state : id(brew_temperature).state);
+          else
+            s.heater_label = m == Mode::Off ? "OFF" : "Tune";
+          s.heater_state = m == Mode::Off || !id(heater).valid() ? "" : id(heater).ready() ? "Ready" :
+                           id(heater).cooling() ? "Cooling" : m == Mode::Autotune ? "Running" : "Heating";
+          s.alert_action = "";
+          switch (id(heater).fault()) {
+            case Fault::StuckOn: s.alert = "HEATER STUCK"; s.alert_action = "UNPLUG NOW"; break;
+            case Fault::NotHeating: s.alert = "Not heating"; s.alert_action = "Check power"; break;
+            case Fault::OverTemp: s.alert = "Too hot"; s.alert_action = "Heater off"; break;
+            case Fault::Sensor: s.alert = "Sensor lost"; s.alert_action = "Heater off"; break;
+            default: s.alert = id(heater).valid() ? id(heater).note() : "No reading";
+          }
+
+button:
+  - platform: template
+    name: "Brew"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 1 }
+    icon: mdi:coffee
+    on_press:
+      - lambda: "id(heater).choose(esphome::boiler_heater::Mode::Brew);"
+  - platform: template
+    name: "Steam"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 2 }
+    icon: mdi:kettle-steam
+    on_press:
+      - lambda: "id(heater).choose(esphome::boiler_heater::Mode::Steam);"
+  - platform: template
+    name: "Off"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 3 }
+    icon: mdi:power
+    on_press:
+      - lambda: "id(heater).off();"
+  # From a cool boiler: heats at full power, measures the response and saves new PID values.
+  - platform: template
+    name: "Autotune"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 27 }
+    icon: mdi:tune
+    entity_category: config
+    on_press:
+      - lambda: "id(heater).choose(esphome::boiler_heater::Mode::Autotune);"
+
+binary_sensor:
+  - platform: template
+    id: heater_ready
+    name: "Boiler ready"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 5 }
+    icon: mdi:check-circle-outline
+
+text_sensor:
+  - platform: template
+    id: heater_status
+    name: "Heater status"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 6 }
+    icon: mdi:information-outline
+
+.setting: &setting
+  platform: template
+  mode: box
+  optimistic: true
+  restore_value: true
+
+number:
+  # As displayed, offset included. The machine file's limits apply on top, at the sensor.
+  - <<: *setting
+    id: brew_temperature
+    name: "Brew temperature"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 7 }
+    icon: mdi:thermometer
+    unit_of_measurement: °C
+    min_value: 70
+    max_value: 115
+    step: 0.5
+    initial_value: ${default_brew_temperature}
+  - <<: *setting
+    id: steam_temperature
+    name: "Steam temperature"
+    web_server: { sorting_group_id: grp_boiler, sorting_weight: 8 }
+    icon: mdi:thermometer-high
+    unit_of_measurement: °C
+    min_value: 95
+    max_value: 145
+    step: 1
+    initial_value: ${default_steam_temperature}
+  - <<: *setting
+    id: steam_offset
+    name: "Steam offset"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 22 }
+    icon: mdi:thermometer-minus
+    entity_category: config
+    unit_of_measurement: °C
+    min_value: -25
+    max_value: 25
+    step: 0.1
+    initial_value: ${default_steam_offset}
+  # Brew heats at full power while it is more than this far below its temperature. Closer, PID holds it.
+  - <<: *setting
+    id: fast_heat_below
+    name: "Fast heat below"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 23 }
+    icon: mdi:fire
+    entity_category: config
+    unit_of_measurement: °C
+    min_value: 3
+    max_value: 30
+    step: 0.5
+    initial_value: ${default_fast_heat_below}
+  # Brew only (steam is on/off). Output runs 0 to 1000 = 0 to 100 % power.
+  - <<: *setting
+    id: pid_kp
+    name: "PID Kp"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 24 }
+    entity_category: config
+    min_value: 0
+    max_value: 300
+    step: 0.1
+    initial_value: ${default_pid_kp}
+  - <<: *setting
+    id: pid_ki
+    name: "PID Ki"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 25 }
+    entity_category: config
+    min_value: 0
+    max_value: 50
+    step: 0.001
+    initial_value: ${default_pid_ki}
+  - <<: *setting
+    id: pid_kd
+    name: "PID Kd"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 26 }
+    entity_category: config
+    min_value: 0
+    max_value: 800
+    step: 0.1
+    initial_value: ${default_pid_kd}
+  # In Steam, External reading sets this offset instead.
+  - id: !extend external_reading
+    set_action:
+      - lambda: |-
+          const float steam = id(sensor_temperature).state - x;
+          if (id(steam_offset_used) && std::fabs(steam) <= 25.0f)
+            id(steam_offset).make_call().set_value(steam).perform();

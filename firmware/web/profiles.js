@@ -53,7 +53,7 @@
           else st.trig = "+" + f1(w) + "g";
         }
         if (s.limiter && num(s.limiter.value) > 0) once("lim", "Pressure and flow limits are left out");
-        if (num(s.temperature) > 0) once("temp", "Temperatures are left out (the machine controls its own)");
+        if (num(s.temperature) > 0) once("temp", "Temperatures are left out");
         out.push(st);
         prev = target;
       });
@@ -87,7 +87,7 @@
           else { once("tg" + tg.type, "Stops on " + tg.type + " are left out (the phase runs its time)"); return; }
           if (!trig) trig = t; else once("two", "Where a phase has several stops, only one is kept");
         });
-        if (num(ph.temperature) > 0 || num(j.temperature) > 0) once("temp", "Temperatures are left out (the machine controls its own)");
+        if (num(ph.temperature) > 0 || num(j.temperature) > 0) once("temp", "Temperatures are left out");
         var pi = ph.phase === "preinfusion", tr = ph.transition || {}, rd = num(tr.duration);
         var start = prev === null ? target : prev;
         if (tr.type && tr.type !== "instant" && rd > 0 && start !== target) {
@@ -259,6 +259,7 @@
   var ACTIVE = "";  // the selected profile's name (/profiles.json, then the page's event stream)
   var REC = "";     // its recommendation, e.g. "medium 1:2 18g/36g" (same sources)
   var FLUSH = "";   // a pending Flush goes back to this profile after the next shot (/profiles.json)
+  var HISTORY = false;  // the build has features/history.yaml (/profiles.json): show the chart and history boxes
   var MACHINE = "Machine";  // espresso machine name, from /profiles.json (YAML: machine_name)
 
   // Same styles for both boxes: added to the page and to ESPHome's entity-table shadow root.
@@ -920,8 +921,8 @@
         if (heads[i].textContent.trim() !== HISTORY_AFTER) continue;
         var after = heads[i].nextElementSibling;  // the section's entity list
         var live = liveEl();
-        if (heads[i].previousElementSibling !== live) heads[i].before(live);  // Live shot above Shot
-        if (after && after.nextElementSibling !== el) after.after(el);
+        if (HISTORY && heads[i].previousElementSibling !== live) heads[i].before(live);  // Live shot above Shot
+        if (HISTORY && after && after.nextElementSibling !== el) after.after(el);
         if (!observed) {
           observed = true;
           new MutationObserver(function () { place(); }).observe(root, { childList: true, subtree: true });
@@ -929,6 +930,7 @@
         return;
       }
     }
+    if (!HISTORY) return;
     // Fallback: below the profiles box at the end of the page.
     if (!el.parentNode) {
       var app0 = document.querySelector("esp-app");
@@ -951,7 +953,8 @@
     var seq = [
       function () { return getJSON("/profiles.json"); },
       function () {
-        return quick && lastShots ? Promise.resolve(lastShots) :
+        HISTORY = !!r[0].history;
+        return !HISTORY ? null : quick && lastShots ? Promise.resolve(lastShots) :
           getJSON("/shots.json?offset=0&limit=20").catch(function () { return { total: 0, count: 0, max: 100, shots: [] }; });
       },
     ].concat(SETTINGS.map(function (k) {
@@ -994,7 +997,7 @@
       drawPick();
       layout();
       lastShots = shots;
-      drawShots();
+      if (HISTORY) drawShots();
       place();
     }).catch(function (e) {
       console.warn("profiles panel:", e);

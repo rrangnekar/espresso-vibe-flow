@@ -1,0 +1,36 @@
+# =============================================================================
+# FEATURE: a three-position (ON-OFF-ON) switch for Brew / Off / Steam. Needs heater.yaml.
+# Middle terminal to GND, one outer terminal to each pin, no resistors. Low voltage only, never mains.
+# It acts when moved, so the web page works too and the latest choice wins. After a restart it must
+# visit the middle before it can heat. Logic: components/boiler_heater/mode_switch.h.
+# =============================================================================
+
+substitutions:
+  switch_brew_pin: GPIO4
+  switch_steam_pin: GPIO21
+
+binary_sensor:
+  - platform: gpio
+    id: brew_contact
+    internal: true
+    pin: { number: "${switch_brew_pin}", mode: INPUT_PULLUP, inverted: true }
+  - platform: gpio
+    id: steam_contact
+    internal: true
+    pin: { number: "${switch_steam_pin}", mode: INPUT_PULLUP, inverted: true }
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          static esphome::boiler_heater::ModeSwitch mode_switch;
+          static int last = -1;
+          if (!id(brew_contact).has_state() || !id(steam_contact).has_state()) return;
+          const bool brew = id(brew_contact).state, steam = id(steam_contact).state;
+          const int contacts = brew + 2 * steam;
+          if (contacts != last) {
+            last = contacts;
+            evf::state.wake++;  // lights the OLED
+          }
+          esphome::boiler_heater::Mode to;
+          if (mode_switch.moved(brew, steam, millis(), to)) id(heater).choose(to);
