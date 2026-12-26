@@ -15,6 +15,10 @@ Values are in the [machine file](../../firmware/machines/delonghi-ecp3630.yaml),
 | Temperature, heater control, switch, OLED | In use on this machine |
 | Pump dimmer, profiles, scale, history | Not fitted or measured yet. The pump values in the machine file are the template's |
 
+![The DeLonghi ECP3630's web page: the boiler temperature climbing until Boiler ready comes on, then the settings](delonghi-ecp3630-web-page.gif)
+
+*A recorded heat-up after a flush, about ten times faster than real time.*
+
 ## How the stock machine works
 ![Stock wiring](delonghi-ecp3630-stock.svg)
 

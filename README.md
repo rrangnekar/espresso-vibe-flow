@@ -109,7 +109,7 @@ You can add or remove a feature later: change the line and install again. Settin
 - Shots are never stopped automatically. You end the shot, or the machine does
   ([why](docs/flow-profiling.md#why-shots-arent-stopped-automatically)).
 
-![The device's web page: shot history with shot graphs, profile recipe and settings](docs/web-page.gif)
+![The Breville Bambino's web page: shot history with shot graphs, profile recipe and settings](docs/machines/breville-bambino-web-page.gif)
 
 <img src="docs/shot-history-phone.png" width="400" alt="Shot history on a phone: a Declining lever shot with grams per stage and its graph of pump power, flow and estimated pressure">
 
@@ -120,6 +120,10 @@ Parts, wiring and setup are in [Flow profiling](docs/flow-profiling.md).
 - PID for brew, with fast heating from cold and after a flush. On/off control for steam. Autotune.
 - Modes from a switch on the machine, the web page or Home Assistant.
 - Always off after a restart. Time limits, sensor and overheat checks, and a warning if the SSR sticks on.
+
+![The DeLonghi ECP3630's web page: the boiler temperature climbing until Boiler ready comes on, then the settings](docs/machines/delonghi-ecp3630-web-page.gif)
+
+*A recorded heat-up after a flush, about ten times faster than real time.*
 
 Wiring, safety and setup are in [Temperature monitoring and control](docs/temperature-control.md).
 
