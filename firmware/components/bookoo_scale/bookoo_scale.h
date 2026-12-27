@@ -37,6 +37,8 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   bool start_shot();
   /// Tare only. False if not connected.
   bool tare();
+  /// Off: disconnect and leave the scale for another device.
+  void set_in_use(bool on) { this->in_use_ = on; }
   bool is_connected() const { return this->connected_; }
   /// Latest weight in grams (NAN if not connected or no data for 2 s).
   float weight() const;
@@ -54,6 +56,7 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   void run_shot_start_();
 
   std::string name_prefix_;
+  bool in_use_{true};
   bool address_found_{false};
   bool connected_{false};
   uint16_t weight_handle_{0};

@@ -167,7 +167,7 @@ once a minute.
 | During a shot | Shot running, Shot phase, Shot time, Pump power, Estimated pressure |
 | Settings | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Profile status, Zero-cross logging, Uptime |
-| Scale | Scale, Scale weight, Scale flow, Scale battery, Tare scale |
+| Scale | Scale, Scale weight, Scale flow, Scale battery, Tare scale, Use scale |
 | Boiler | Brew, Steam, Off, Boiler temperature, Boiler ready, Heater status, Brew temperature, Steam temperature, Heater power |
 | Boiler settings | External reading, Brew offset, Steam offset, Fast heat below, PID Kp, PID Ki, PID Kd, Autotune, Screen off after |
 | Boiler diagnostic | Sensor without offset, Electronics temperature |

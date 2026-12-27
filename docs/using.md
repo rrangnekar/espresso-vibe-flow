@@ -25,7 +25,8 @@ is saved to flash within 5 s.
 
 | Group | Entities |
 |---|---|
-| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure, Tare scale |
+| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Estimated pressure |
+| Scale | Scale, Scale weight, Scale flow, Tare scale, Use scale |
 | Profile | Profile name, Profile recipe (with the selected profile's graph), Profile status, Recommendation |
 | Configuration | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Zero-cross logging, Scale battery, Uptime |
@@ -158,6 +159,9 @@ connects within a few seconds without pairing and reconnects after sleeping. It 
 a time, so close the phone app. Put the cup on before pressing the button: about 1.5 s
 after the press, once it's clear this is a shot, the scale is tared and its timer started (any
 scale mode works). Steam and hot water leave the scale alone.
+
+With two machines, turn *Use scale* off on the one that should leave the scale alone. The setting is
+kept after a power cut.
 
 The Bambino has no 3-way valve, so the puck keeps dripping after the pump stops (5 to 8 g is typical). The history waits until the weight has been stable for 5 s, up to 90 s, before logging the
 yield. Bumps during the shot are ignored. Taring the scale mid-shot is fine too: the weight carries

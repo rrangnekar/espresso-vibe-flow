@@ -22,7 +22,7 @@ static const uint32_t CHECK_AFTER_MS = 1500; // the reading should be ~0 by now
 static const float TARE_ZERO_G = 1.0f;
 
 bool BookooScale::parse_device(const ble_device_base::ESPBTDevice &device) {
-  if (this->address_found_)
+  if (!this->in_use_ || this->address_found_)
     return false;
   const auto name = device.get_name();
   if (name.size() < this->name_prefix_.size() ||
@@ -46,7 +46,7 @@ void BookooScale::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t 
     case ESP_GATTC_CLOSE_EVT:
     case ESP_GATTC_DISCONNECT_EVT:
       if (this->connected_)
-        ESP_LOGW(TAG, "Scale disconnected (asleep or out of range)");
+        ESP_LOGW(TAG, "Scale disconnected%s", this->in_use_ ? " (asleep or out of range)" : "");
       this->weight_handle_ = 0;
       this->command_handle_ = 0;
       this->set_connected_(false);
@@ -129,6 +129,9 @@ void BookooScale::parse_weight_(const uint8_t *d, uint16_t len) {
 }
 
 void BookooScale::loop() {
+  // Applied here because the client enables itself during setup, after the saved switch is restored.
+  if (this->parent()->enabled != this->in_use_)
+    this->parent()->set_enabled(this->in_use_);
   const uint32_t now = millis();
   this->run_shot_start_();
   if (now - this->last_publish_ms_ < PUBLISH_MS)
@@ -240,7 +243,9 @@ void BookooScale::publish_status_() {
   if (this->status_sensor_ == nullptr)
     return;
   std::string s;
-  if (!this->connected_) {
+  if (!this->in_use_) {
+    s = "Not in use";
+  } else if (!this->connected_) {
     s = "Not connected";
   } else if (std::isnan(this->weight())) {
     s = "Connected, no data";

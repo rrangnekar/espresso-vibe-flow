@@ -23,19 +23,6 @@ substitutions:
   pressure_min_power: "30.0"      # % raw: below this the estimate isn't shown (too rough)
   pressure_min_weight_g: "1.0"    # no estimate until this much is in the cup (the puck is still wetting)
 
-# The scale's readings move to the Shot section.
-bookoo_scale:
-  weight:
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 8 }
-  flow_rate:
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 9 }
-  status:
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 7 }
-
-button:
-  - id: !extend tare_scale
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 11 }
-
 # The ESP32 tares the scale (and starts its timer) once a pump call is known to be a shot,
 # scale_tare_delay_ms after the button press (steam and hot water leave the scale alone), and the
 # weight at the end of the shot goes into the shot history.
