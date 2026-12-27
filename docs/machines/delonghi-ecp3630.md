@@ -13,7 +13,7 @@ Values are in the [machine file](../../firmware/machines/delonghi-ecp3630.yaml),
 | Feature | State |
 |---|---|
 | Temperature, heater control, switch, OLED | In use on this machine |
-| Bluetooth scale | Optional. Works without a dimmer: weight, flow and a tare button, but no automatic tare or history |
+| Bluetooth scale | In use. Without a dimmer it gives weight, flow, shot time and a tare button, but no automatic tare or history |
 | Pump dimmer, profiles, history | Not fitted or measured yet. The pump values in the machine file are the template's |
 
 <img src="delonghi-ecp3630-installed.jpg" width="420" alt="EspressoVibeFlow on a DeLonghi ECP3630 in Steam: the display shows the temperature and the cup weight, above the Brew/Steam switch, with a Bluetooth scale on the drip tray">

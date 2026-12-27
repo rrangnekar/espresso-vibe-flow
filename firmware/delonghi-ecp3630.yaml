@@ -1,5 +1,5 @@
 # =============================================================================
-# DEVICE: DeLonghi ECP3630. Temperature, heater control, switch and OLED. No dimmer, no scale.
+# DEVICE: DeLonghi ECP3630. Temperature, heater control, switch, OLED and scale. No dimmer.
 # ESP32 + MAX31855 with a K-type probe, SSR for the heater, Brew/Off/Steam switch, OLED.
 # Wiring: docs/machines/delonghi-ecp3630.md
 # =============================================================================
@@ -27,9 +27,8 @@ packages:
   heater: !include features/heater.yaml
   mode_switch: !include features/mode-switch.yaml
   oled: !include features/oled.yaml
-  # With a Bookoo scale:
-  # scale: !include features/scale.yaml
-  # With a dimmer on the pump (shot-weight needs the scale too):
+  scale: !include features/scale.yaml        # leave out without a scale
+  # With a dimmer on the pump (shot-weight needs the scale):
   # flow: !include features/flow.yaml
   # shot_weight: !include features/shot-weight.yaml
   # history: !include features/history.yaml
