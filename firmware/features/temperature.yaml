@@ -38,8 +38,7 @@ sensor:
     id: probe
     internal: true
     cs_pin: ${temp_cs_pin}
-    # Read often and passed on once a second as the middle of the last 9 readings (about 2 s), so short
-    # false readings, such as from the Bluetooth radio, never reach the heater.
+    # Passed on once a second as the median of the last 9 readings, to drop short false ones.
     update_interval: 250ms
     filters:
       - median:

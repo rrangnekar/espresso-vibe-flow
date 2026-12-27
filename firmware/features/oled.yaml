@@ -1,9 +1,8 @@
 # =============================================================================
 # FEATURE: 0.96" 128x64 SSD1306 OLED (I2C). Works with any mix of features and shows what they have:
-#   temperature, mode and status; during a shot, its time and the cup weight. While a scale is
-#   connected, temperature and weight get a tile each; the temperature's is filled when ready.
-#   While a shot or the scale's timer runs, the time takes that tile and the temperature moves to the top.
-#   The final time and weight stay for a while.
+#   temperature, mode and status; during a shot, its time and the cup weight. With a scale connected,
+#   temperature (filled when ready) and weight get a tile each. While a shot or the scale's timer runs,
+#   the time takes the temperature's tile. The final time and weight stay for weight_hold.
 # Turns off after "Screen off after" with nothing going on. A fault keeps it on.
 # =============================================================================
 

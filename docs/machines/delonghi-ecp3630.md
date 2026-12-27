@@ -64,8 +64,7 @@ a 0.96" SSD1306 OLED.
 6. Wire the low-voltage side as drawn. Keep it well away from the mains wires.
 
 Everything else stays stock, including the thermal fuse. Read the
-[safety notes](../temperature-control.md#safety) first: they explain why you may want to keep the
-steam thermostat in series.
+[safety notes](../temperature-control.md#safety) first, including the one on keeping the steam thermostat.
 
 What's different afterwards:
 
@@ -92,6 +91,5 @@ profile* before drawing it. The zero-cross values still have to be
 | Heating, boiler partly empty | about 1.4 °C/s, with more overshoot |
 | Delay from heater to sensor | about 30 s for most of the heat |
 | PID | Kp 22, Ki 0.02, Kd 400 |
-| Recovery after a 30 s flush | about 30 s to *Ready* |
 | During a shot | the sensor fell 13 °C, from 113 to 100 °C |
-| Brew offset | 18 °C, chosen by taste. 15 °C tasted under-extracted |
+| Brew offset | 18 °C, chosen by taste |

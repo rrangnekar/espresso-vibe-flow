@@ -3,8 +3,7 @@
 > ⚠️ **Use at your own risk.** This involves mains voltage. The authors are not responsible or liable
 > for any damage, loss, injury or other incident arising from its use. See [DISCLAIMER.md](../DISCLAIMER.md).
 
-This page is for changing or extending the firmware. Building the hardware and installing are in the
-[main README](../README.md), and everyday use is in [Using EspressoVibeFlow](../docs/using.md).
+For changing or extending the firmware. Installing is covered in the [main README](../README.md).
 
 ## Layers
 | Layer | File | Holds |
@@ -29,7 +28,7 @@ The device file overrides the rest. Each feature lists the machine values it nee
 | `mode-switch.yaml` | `heater` | Brew / Off / Steam switch |
 | `oled.yaml` | | Display |
 
-Features work together without depending on each other:
+How features work together:
 
 - `flow.yaml` has empty hook scripts (`shot_started`, `shot_ending`, `shot_ended`, `phase_changed`,
   `cup_settled`) that others add to with `!extend`. They run inside the control loop, so no delays in them.
@@ -43,7 +42,7 @@ Features work together without depending on each other:
 | `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
 | `components/shot_log/` | Shot history (last 20 shots) and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` (`n=live` for the shot running now) |
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
-| `web/page.js` | The Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
+| `web/page.js` | The page title and layout on every build. With `flow.yaml`, the Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
 | `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |
 | `shared_state.h`, `screen_timer.h`, `weight_hold.h` | What features tell each other, the OLED's off timer and the last cup weight |
 | `bench.yaml`, `bench-test.yaml` | A bench device that simulates a machine on your desk (no mains, no dimmer), and the package it adds |
@@ -75,8 +74,7 @@ delay on macOS.
 ## Simulating a shot
 The offline simulator runs a recipe through the firmware's own parser, step runner and pressure
 estimator, against a simple model of the pump curve, the puck and the scale. It shows when each
-step starts, which triggers fire, the grams per stage, the yield and the estimated pressure, with no
-hardware at all. Its defaults roughly match a real Bambino shot.
+step starts, which triggers fire, the grams per stage, the yield and the estimated pressure. Its defaults roughly match a real Bambino shot.
 ```bash
 g++ -std=c++17 -o /tmp/shot_sim tests/shot_sim.cpp
 /tmp/shot_sim "Soak 8s 25 until +2g max 15s; Rise 3s 25-100; Extraction 20s 100-60"

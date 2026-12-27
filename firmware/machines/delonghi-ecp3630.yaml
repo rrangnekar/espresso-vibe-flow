@@ -23,7 +23,7 @@ substitutions:
   default_pid_ki: "0.02"
   default_pid_kd: "400"
 
-  # ---- Pump (flow.yaml, scale.yaml). Template values: measure before relying on them ---
+  # ---- Pump (flow.yaml, shot-weight.yaml). Template values: measure before relying on them ---
   # The knob switches the pump. There is no pre-infusion, and steam doesn't use the pump. Hot water
   # uses the same knob position as a shot, so it can't be told apart: use Stock profile for it.
   mains_frequency: 60Hz

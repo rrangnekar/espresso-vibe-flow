@@ -22,25 +22,20 @@ The machine keeps its own controls, and a Bluetooth scale and a small display ca
 
 ## Why this project
 Full controller mods such as [GaggiMate](https://github.com/jniebuhr/gaggimate) are excellent, but
-they take over the whole machine, usually with a pressure sensor plumbed into the water path,
-a display and changes that are hard to undo. If you want real pressure readings or pressure profiling, GaggiMate is the better choice.
+they take over the whole machine, usually with a pressure sensor plumbed into the water path and
+changes that are hard to undo. For real pressure readings or pressure profiling, GaggiMate is the
+better choice. EspressoVibeFlow is lighter:
 
-EspressoVibeFlow is a lighter mod.
-
-- It's simple and cheap. Flow profiling needs an ESP32 board and a RobotDyn dimmer module, together under $30.
-- Nothing is plumbed in. Flow profiling touches only the pump's two wires, and temperature control only the thermostat wires. Both can be put back to stock.
-- Profiles are plain text that you can edit live, without a firmware update.
-- Profiles control pump power rather than pressure. With a scale they can also react to flow and
-  weight. There's no pressure sensor, by design; with a scale, the firmware gives a rough pressure
-  estimate from the pump's datasheet curve instead.
-- Temperature control is separate. Leave it out on machines that already have a PID.
-- It's meant for machines whose pump runs at full power (with or without an OPV) and a profile will only lower that power.
-- You use it from your phone or laptop, on the device's web page or in Home Assistant. A small OLED is optional.
-- It's built on ESPHome, so updates go over Wi-Fi.
+- Flow profiling needs only an ESP32 board and a RobotDyn dimmer module, together under $30.
+- Nothing is plumbed in. Flow profiling touches the pump's two wires, and temperature control the
+  thermostat wires. Both can be put back to stock.
+- Profiles are plain text that you can edit live. They set pump power, not pressure, and can only
+  lower it from full. With a scale they also react to flow and weight, and the page shows a rough
+  pressure estimate.
+- You use it from the device's web page or Home Assistant. Updates go over Wi-Fi.
 
 ## Choose your features
-Each feature is one line in your device file. Leave a line out and it isn't in the build: no pins, no
-memory and nothing on the web page.
+Each feature is one line in your device file. Leave the line out and the feature isn't in the build.
 
 | Feature | File in `firmware/features/` | Hardware | Needs |
 |---|---|---|---|
@@ -63,39 +58,37 @@ memory and nothing on the web page.
 | Not used | Boiler features: it controls its own temperature | Pump features: no dimmer fitted, not tested |
 | Mains tested | US, 120 V / 60 Hz | US, 120 V / 60 Hz |
 
-Other machines should work with a machine file of their own: flow profiling on any with a vibratory
-pump, and temperature control on any with a boiler and thermostats. A machine that drives its pump
-in an unusual way may not be supportable, and nothing at 230 V / 50 Hz is tested yet.
+Other machines need a machine file of their own: flow profiling suits a vibratory pump, and temperature
+control a boiler with thermostats. A machine that drives its pump in an unusual way may not work, and
+nothing at 230 V / 50 Hz is tested yet.
 
 ## Make a build for your machine
 1. In `firmware/`, copy the two templates and name them after your machine:
    ```bash
-   cp _template.yaml gaggia-classic.yaml
-   cp machines/_template.yaml machines/gaggia-classic.yaml
+   cp _template.yaml <brand>-<model>.yaml
+   cp machines/_template.yaml machines/<brand>-<model>.yaml
    ```
-2. In the device file (`gaggia-classic.yaml`), set `device_name`, point `machine:` at your machine file, and
+2. In the device file, set `device_name` and the pins, point `machine:` at your machine file, and
    delete the feature lines you don't want. For temperature control only, that leaves:
    ```yaml
    packages:
-     machine: !include machines/gaggia-classic.yaml
+     machine: !include machines/<brand>-<model>.yaml
      core: !include core.yaml
      temperature: !include features/temperature.yaml
      heater: !include features/heater.yaml
    ```
-3. Check the pins for those features. The rest can stay or go.
-4. In the machine file, set `machine_name` and fill in the parts for your features. The pump and boiler
+3. In the machine file, set `machine_name` and fill in the parts for your features. The pump and boiler
    values have to be measured: see [Adding a machine](docs/adding-a-machine.md).
-5. Check it with `../.venv/bin/esphome config gaggia-classic.yaml`. It names anything that's missing.
-6. [Install it](#installing-the-firmware).
+4. Check it with `../.venv/bin/esphome config <brand>-<model>.yaml`. It names anything that's missing.
+5. [Install it](#installing-the-firmware).
 
-You can add or remove a feature later: change the line and install again. Settings are kept.
+To add or remove a feature later, change its line and install again. Settings are kept.
 
 ## Flow profiling
 - Shot profiles are one-line recipes such as
   `Soak 8s 10 until +3g max 20s; Ramp-up 3s 10-100; Extraction 10s 100`. There are nine built-in
-  profiles (lever, blooming, slow soak, turbo and others), ten custom slots and a Manual mode. On the
-  web page you pick one from a grid of cards. Every profile can be edited and renamed from the web
-  page or Home Assistant, and restored to its original (a custom slot is cleared).
+  profiles (lever, blooming, slow soak, turbo and others), ten custom slots and a Manual mode. Every
+  profile can be edited, renamed and restored to its original.
 - Power is % of full pump power. *Minimum pump power* keeps recipes from dropping below the lowest
   level that still flows steadily.
 - Decent and GaggiMate profiles can be [imported](docs/using.md#importing-a-profile) from the web page.
@@ -103,14 +96,10 @@ You can add or remove a feature later: change the line and install again. Settin
   one, steps run on their timers.
 - The firmware detects the machine's own pre-infusion and takes over after it. Steam and hot water
   are recognised and left alone.
-- A live chart on the web page draws pump power, scale flow and
-  [estimated pressure](docs/using.md#estimated-pressure) against shot time, from the button press
-  even if the page is opened mid-shot.
-- The shot history keeps the last 20 shots with profile, timings, power and grams. Click
-  a shot to see its graph, with each step and what ended it (a weight, a flow or its time limit).
+- A live chart shows pump power, scale flow and [estimated pressure](docs/using.md#estimated-pressure).
+- The shot history keeps the last 20 shots. Click one to see its graph and what ended each step.
 - *Flush* runs the next shot on Stock profile, then goes back to the profile you had.
 - Each profile shows the roast and ratio its recipe suits, for example `medium 1:2 18g/36g`.
-- Everything shows up on the ESPHome web page and in Home Assistant.
 - Shots are never stopped automatically. You end the shot, or the machine does
   ([why](docs/flow-profiling.md#why-shots-arent-stopped-automatically)).
 

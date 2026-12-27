@@ -10,17 +10,11 @@ need the values for the features you use:
   dimmer in series. Follow the steps below.
 - **Temperature control** needs a boiler with thermostats that an SSR can replace. See
   [Setting up a machine](temperature-control.md#setting-up-a-machine).
-- Machines with both can use both.
 
 ## 1. Create the files
-```bash
-cd firmware
-cp machines/_template.yaml machines/<brand>-<model>.yaml
-cp _template.yaml <brand>-<model>.yaml
-```
-In the device file, change `device_name`, `friendly_name`, the pins and the `machine:` package path, and
-keep the feature lines you want. `breville-bambino.yaml` is a finished example
-for flow profiling and `delonghi-ecp3630.yaml` for temperature control.
+Copy the two templates as in
+[Make a build for your machine](../README.md#make-a-build-for-your-machine). `breville-bambino.yaml` is a
+finished example for flow profiling and `delonghi-ecp3630.yaml` for temperature control.
 
 ## 2. Measure the zero-cross signal
 [How the zero-cross pulses work](zero-cross.md) explains what you're looking at.
@@ -60,5 +54,5 @@ the flow at full power for each pressure, written as "bar:ml/min" pairs in risin
 mains voltage and frequency. If you don't know the pump, leave both empty and there's no estimate.
 
 ## 6. Document it
-Add `docs/machines/<brand>-<model>.md`, using the Bambino page as a model, and a row in the
+Add `docs/machines/<brand>-<model>.md`, using an existing page as a model, and a column in the
 *Supported machines* table of the main README.

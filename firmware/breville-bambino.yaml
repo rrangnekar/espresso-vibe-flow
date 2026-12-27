@@ -7,13 +7,7 @@
 #   Mains: the machine's switched pump wire -> dimmer L-IN, L-OUT -> pump;
 #          other pump wire straight through, tapped to dimmer N.
 #
-# For another machine: copy this file, pick (or write) a machine file under machines/,
-# and change the device settings. Any substitution from core.yaml, a feature or
-# the machine file can be overridden here.
-#  - DEVICE / HARDWARE values are compiled in (re-flash to change).
-#  - DEFAULTS are first-boot values for settings you can also change live in the web UI /
-#    Home Assistant. Live changes are saved to flash. "Reset settings" re-applies the Configuration ones.
-#  - Shot profile recipes are in features/flow.yaml (`select: platform: shot_profiles`).
+# Default settings below apply on first boot. Changes made on the web page are saved on the ESP32.
 # =============================================================================
 
 substitutions:

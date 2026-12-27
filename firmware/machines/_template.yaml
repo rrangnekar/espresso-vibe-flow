@@ -4,8 +4,8 @@
 # (log tag zcdiag) with the dimmer in passthrough, before trusting any value here.
 #
 # Fill in the parts for the features you use and delete the rest:
-#   flow.yaml, scale.yaml         a vibratory (Ulka-style) pump switched by the machine, dimmer in series
-#   temperature.yaml, heater.yaml a boiler whose thermostats the SSR replaces
+#   flow.yaml, shot-weight.yaml     a vibratory (Ulka-style) pump switched by the machine, dimmer in series
+#   temperature.yaml, heater.yaml   a boiler whose thermostats the SSR replaces
 # =============================================================================
 substitutions:
   machine_name: "Brand Model"

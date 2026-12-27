@@ -13,7 +13,7 @@ static const uint8_t TYPE_COMMAND = 0x0A;
 static const uint8_t TYPE_WEIGHT = 0x0B;
 static const uint32_t PUBLISH_MS = 250;     // live values to the web page / HA at 4 Hz
 static const uint32_t STALE_MS = 2000;       // no packet for this long = no weight
-static constexpr uint32_t TIMER_STOPPED_MS = 1200;  // a timer that has not moved for this long has stopped
+static const uint32_t TIMER_STOPPED_MS = 1200;  // no change for this long = timer stopped
 static const uint8_t CMD_TARE = 0x01;
 static const uint8_t CMD_STOP_TIMER = 0x05;
 static const uint8_t CMD_TARE_AND_START = 0x07;

@@ -13,7 +13,7 @@ whole mains cycles. The features, all optional:
 | `shot-weight.yaml` | Automatic tare, weight and flow triggers, grams, estimated pressure | `flow.yaml`, `scale.yaml` |
 | `history.yaml` | Shot history and live chart | `flow.yaml` |
 
-How to use it from day to day is in [Using flow profiling](using.md).
+Everyday use is covered in [Using flow profiling](using.md).
 
 ## What you need
 | Qty | Part | Notes |
@@ -37,9 +37,8 @@ place of lever connectors, and has its own short parts list.
 ## Wiring
 ![Wiring diagram](flow-profiling-wiring.svg)
 
-Unplug the machine before opening it. The dimmer sits in series with the pump, so the machine's switched pump wire goes into the dimmer
-and the dimmer feeds the pump. If the ESP32 is unpowered, crashed or
-rebooting, the pump doesn't run.
+The machine's switched pump wire goes into the dimmer, and the dimmer feeds the pump. If the ESP32 is
+unpowered, crashed or rebooting, the pump doesn't run.
 
 | Dimmer | ESP32 |
 |---|---|
@@ -78,19 +77,19 @@ with *Zero-cross logging* afterwards, because it adds a small current path.
    treat too little flow as a fault (the Bambino's cup buttons flash). The Bambino's default is
    10 %.
    - Set *Shot profile* to Manual and the handover to Auto-detect. Manual isn't limited by *Minimum pump power*.
-   - Pull a shot with your usual puck or pressurized basket. After the handover, reduce *Manual power* to say 50% and then a few percent at a
+   - Pull a shot with your usual puck or pressurized basket. After the handover, reduce *Manual power* to 50 %, then a few percent at a
      time, holding each level for a few seconds.
    - Enter the lowest level that gives a steady thin stream as *Minimum pump power*.
 
-   If the machine shows an error during a profile, the minimum is too low and it must be raised a few
+   If the machine shows an error during a profile, raise the minimum a few
    percent. Recalibrate after a big change of basket or grind.
 
 ## Why shots aren't stopped automatically
-The dimmer could cut the pump completely, say at a target weight, and the flow does stop cleanly.
-The machine controller doesn't know that, and keeps waiting for a shot volume that never arrives. On the Bambino, ending the shot after a cut makes the 1-cup and 2-cup buttons flash an error. It clears by
-itself on a button press, it's unclear what repeated cuts do to the thermojet heater, which keeps heating even when there is no water flow.
+The dimmer could cut the pump at a target weight, but the machine's controller wouldn't know and would
+keep waiting for its shot volume. On the Bambino, ending a shot after a cut makes the 1-cup and 2-cup
+buttons flash an error, which clears by itself. The thermojet keeps heating without water, and the
+effect of repeated cuts on it is unknown.
 
-So as a precaution the pump is never stopped. Weight and flow triggers only move a profile to its
-next step, and the last step runs until you stop the shot with the machine's button or when the machine
-reaches its own volumetric target. Even at its lowest setting the firmware lets one pump stroke through every
-0.5 s, so the machine always sees a running shot.
+So the pump is never stopped. Weight and flow triggers only move a profile to its next step, and the
+last step runs until you press the button or the machine reaches its own volume. Even at 0 % one pump
+stroke passes every 0.5 s, so the machine always sees a running shot.

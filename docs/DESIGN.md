@@ -122,11 +122,15 @@ request asks the main loop to read flash and waits for it.
 called on every loop, and its answer is the SSR's state. It always starts Off, and every fault and time
 limit ends at Off.
 
-The sensor sees heat late (about 30 s on the DeLonghi), so the code keeps track of the heat that is
-still on its way and judges by where the temperature is heading. Brew runs fully on or off until 2 °C
-below the target, then the PID takes over. The PID adds the power that replaces heat lost at the
-target, takes its derivative from the measurement, and stops integrating at its limits. Steam is on/off
-throughout. A partly empty boiler heats faster, so Brew also goes by the measured rise.
+The sensor sees heat late (about 30 s on the DeLonghi), so the code tracks the heat still on its way and
+judges by where the temperature is heading. Brew heats fully on or off until 2 °C below the target, or
+until all the heat has arrived, then PID takes over. The PID adds the power that replaces heat lost at the
+target and stops integrating at its limits. Steam is on/off throughout. A partly empty boiler heats
+faster, so Brew also goes by the measured rise.
+
+Heat can be added but not taken away, so a false low reading warms the boiler. The probe is therefore read
+four times a second and passed on as the median of 9, the PID's slope is taken over 6 s, and the stuck-SSR
+check needs six readings to agree.
 
 Limits and response come from the machine file as `BoilerConfig`, and `__init__.py` rejects limits that
 don't rise in order. Autotune is a step test: full power from cool, the steepest rise and the delay read
@@ -163,7 +167,7 @@ once a minute.
 | During a shot | Shot running, Shot phase, Shot time, Pump power, Estimated pressure |
 | Settings | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Profile status, Zero-cross logging, Uptime |
-| Scale | Scale, Scale weight, Scale flow, Scale battery |
+| Scale | Scale, Scale weight, Scale flow, Scale battery, Tare scale |
 | Boiler | Brew, Steam, Off, Boiler temperature, Boiler ready, Heater status, Brew temperature, Steam temperature, Heater power |
 | Boiler settings | External reading, Brew offset, Steam offset, Fast heat below, PID Kp, PID Ki, PID Kd, Autotune, Screen off after |
 | Boiler diagnostic | Sensor without offset, Electronics temperature |

@@ -13,11 +13,11 @@ electronically, such as the Breville Bambino, don't need this. There are four fe
 | `mode-switch.yaml` | A three-position Brew / Off / Steam switch | `heater.yaml` |
 | `oled.yaml` | A 0.96" display | |
 
-Monitoring alone changes nothing in the machine, so it's a good first step.
+Monitoring alone doesn't affect the machine's heating.
 
 ## Safety
-With `heater.yaml` the SSR takes the place of the thermostats. After that the firmware controls the
-temperature, and the machine's thermal fuse is the only cut-off that doesn't depend on it.
+With `heater.yaml` the SSR replaces the thermostats. The machine's thermal fuse is then the only
+cut-off that doesn't depend on the firmware.
 
 - **Keep the thermal fuse**, in series with the heater.
 - **Consider keeping the steam thermostat** in series with the SSR as a second cut-off, if it opens
@@ -47,14 +47,14 @@ The heater is **always Off after a restart**. Choose Brew or Steam with the swit
 or in Home Assistant; the latest choice wins. After a restart the switch has to go through the
 middle once before it can heat.
 
-- **Brew** heats at full power until close to the target, then PID holds it. If the boiler falls
-  more than *Fast heat below* under the target, for example after a flush, it goes back to full power.
+- **Brew** heats at full power until the heat on its way will reach the target, then PID holds it. If
+  the boiler falls more than *Fast heat below* under the target, it goes back to full power.
 - **Steam** works like a thermostat, fully on or off, and swings a few degrees.
 - **Boiler ready** comes on once Brew has held within 2 °C for 3 s, or once Steam is hot enough to use.
 
 It turns itself off:
 - after 30 minutes in Brew, or 10 minutes after Steam is ready (20 in all)
-- when the sensor fails for 3 s, or the boiler reaches the machine file's trip temperature
+- when the sensor fails for a few seconds, or the boiler reaches the machine file's trip temperature
 - after 90 s of full power without the boiler warming up
 - before a wireless update
 
@@ -72,8 +72,9 @@ With a scale connected, the OLED shows temperature and weight side by side. Whil
 runs, the time takes the temperature's place and the temperature moves to the top. The final time stays
 for 30 s, and so does the weight after the cup is lifted (`weight_hold` in `features/scale.yaml`).
 
-The sensor is on the outside of the boiler, so it sees changes late. Expect the reading to fall
-during a shot. Raising *Brew offset* a few degrees is the way to get hotter water in the cup.
+The sensor is on the outside of the boiler, so it sees changes late, and the reading falls during a
+shot. For hotter water in the cup, raise *Brew temperature* or *Brew offset*. Nothing cools the boiler
+except water, so after a long flush it can go a few degrees over and take minutes to settle.
 
 A dark screen doesn't mean the boiler is cool or the machine is unplugged.
 
@@ -90,8 +91,8 @@ Put these in the machine file. Temperatures are at the sensor.
 | `steam_ready_below` | How far under the steam target the steam is already usable |
 | `default_...` | First-boot temperatures, offsets and PID values |
 
-If you don't know the response yet, start with a rate that is too high and a long lag: heating then
-stops early instead of overshooting.
+Until you have measured the response, use a rate that is too high and a long lag, so that heating
+stops early.
 
 ## First tests
 1. **Bench, no mains.** The display says OFF and the SSR light is off, also after pressing EN. Choose

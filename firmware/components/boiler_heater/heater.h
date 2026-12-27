@@ -47,7 +47,7 @@ constexpr float FALLING_SHARE = 0.3f;  // share of the heat still on its way to 
 
 // ---- Control ----
 constexpr float STEAM_AIM = 5, STEAM_BAND = 3;  // on/off heating: switch off this far above target; gap before on again
-constexpr float BREW_AIM = 0, BREW_BAND = 2;     // brew stops at the target: nothing cools a boiler that went over
+constexpr float BREW_BAND = 2;                  // brew switches off at the target: nothing cools a boiler that went over
 constexpr float BREW_NEAR = 2;                  // this close, PID takes over from on/off, and Ready can come on
 constexpr float BREW_READY_LOST = 5;
 constexpr uint32_t BREW_READY_TIME = 3 * SECOND;
@@ -209,10 +209,10 @@ class Heater {
   void brew(uint32_t now) {
     const float error = target() - raw_;
     if (error > fastBelow_) warmingUp_ = true;
-    // PID finishes once it is close, or when all the heat has arrived and it is still a little short.
+    // PID takes over once it is close, or once all the heat has arrived and it is a little short.
     else if (warmingUp_ && !fullPower_ && coming_ < BREW_NEAR && brewHeading() > target() - fastBelow_) warmingUp_ = false;
     if (error < BREW_NEAR) warmingUp_ = fullPower_ = false;
-    if (warmingUp_) { onOff(brewHeading(), target() + BREW_AIM, BREW_BAND); return; }
+    if (warmingUp_) { onOff(brewHeading(), target(), BREW_BAND); return; }
     // Power that just replaces the heat lost at the target. Fades out above it.
     const float hold = cfg_.heat_loss * std::max(0.0f, target() - ROOM) / cfg_.heat_rate;
     const float fade = std::min(1.0f, std::max(0.0f, 1 + error / 2));
