@@ -1,9 +1,10 @@
-# Using EspressoVibeFlow
+# Using flow profiling
 
 > ⚠️ **Use at your own risk.** This involves a machine on mains voltage. The authors are not
 > responsible or liable for any damage, loss, injury or other incident. See [DISCLAIMER.md](../DISCLAIMER.md).
 
-This page uses the Breville Bambino as the example. Building and installing are covered in the
+This page covers flow profiling, with the Breville Bambino as the example. For the boiler see
+[Temperature monitoring and control](temperature-control.md). Building and installing are covered in the
 [main README](../README.md).
 
 ## How a shot works
@@ -12,19 +13,19 @@ This page uses the Breville Bambino as the example. Building and installing are 
 2. Once the Bambino reaches steady full power (for *Handover time*), the ESP32 takes over and runs
    the selected profile step by step.
 3. The last step holds until you press the button again or the Bambino reaches its volumetric target.
-   The ESP32 never stops a shot ([why](../README.md#why-shots-arent-stopped-automatically)).
+   The ESP32 never stops a shot ([why](flow-profiling.md#why-shots-arent-stopped-automatically)).
 4. Steam and hot water are recognised within about a second and passed through to the machine for control.
 5. The shot is added to the history.
 
 ## The web page and Home Assistant
-The web page (`http://bambino-pump.local`) shows, from top to bottom, Live shot, Shot, Shot history,
+The web page (`http://breville-bambino.local`) shows, from top to bottom, Live shot, Shot, Shot history,
 Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
-selected shot profile's name and its recommendation under it. Home Assistant gets the same 25 entities. Every change
+selected shot profile's name and its recommendation under it. Home Assistant gets the same entities. Features that aren't in the build are left out. Every change
 is saved to flash within 5 s.
 
 | Group | Entities |
 |---|---|
-| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure |
+| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure, Tare scale |
 | Profile | Profile name, Profile recipe (with the selected profile's graph), Profile status, Recommendation |
 | Configuration | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Zero-cross logging, Scale battery, Uptime |
@@ -54,7 +55,7 @@ A few that need explaining:
   shot end delay) back to its defaults. Profiles, recipes, names and Manual power are kept.
 - *Minimum pump power* doesn't let any recipe drop the power below it; 0 is still a pause. *Manual
   power* isn't limited by it. Calibrate it once with a puck (see
-  [Testing and first setup](../README.md#testing-and-first-setup)).
+  [Testing and first setup](flow-profiling.md#testing-and-first-setup)).
 - *Line pulses per second* is 0 at idle, about 120 during the Bambino's pre-infusion and about 60
   at full power.
 
@@ -152,12 +153,11 @@ approximate:
 Treat an imported profile as a starting point and adjust it after a shot or two.
 
 ## Bluetooth scale (optional)
-Without a scale steps run based on timed settings. The Bookoo Themis Mini is the
-only supported scale at the moment. It connects within a few seconds, with no pairing (must not be also paired to the phone app), and it
-reconnects by itself after sleeping. Put the cup on before pressing the button: about 1.5 s
+Without a scale, steps run on their times. The Bookoo Themis Mini is the only supported scale. It
+connects within a few seconds without pairing and reconnects after sleeping. It takes one connection at
+a time, so close the phone app. Put the cup on before pressing the button: about 1.5 s
 after the press, once it's clear this is a shot, the scale is tared and its timer started (any
-scale mode works). Steam and hot water leave the scale alone. Other scales use different protocols and would each need their own component,
-following `firmware/components/bookoo_scale/`.
+scale mode works). Steam and hot water leave the scale alone.
 
 The Bambino has no 3-way valve, so the puck keeps dripping after the pump stops (5 to 8 g is typical). The history waits until the weight has been stable for 5 s, up to 90 s, before logging the
 yield. Bumps during the shot are ignored. Taring the scale mid-shot is fine too: the weight carries
@@ -178,7 +178,7 @@ So 1.9 g/s (114 ml/min) at 100 % reads about 10.7 bar, and the same flow at 50 %
 The curve is in the machine file as `pump_model` and `pump_curve`, so another pump only needs its
 own datasheet values; with `pump_curve` empty there's no estimate.
 
-Treat it as a rough guide, not a very accurate pressure reading:
+It's a rough guide:
 - It needs the scale, and it only shows while the ESP32 runs the pump, above 30 % power and once a
   gram is in the cup. Flow and power are averaged over about 2 s.
 - The scale sees what lands in the cup. That only matches what the pump pushes once the flow is

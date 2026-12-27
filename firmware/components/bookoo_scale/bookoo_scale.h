@@ -35,9 +35,15 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   /// Tare and start the scale's timer for a new shot, in any scale mode (see start_shot() in the .cpp).
   /// Sent over ~0.5 s from loop(); the reading is checked ~1.5 s after the call. False if not connected.
   bool start_shot();
+  /// Tare only. False if not connected.
+  bool tare();
   bool is_connected() const { return this->connected_; }
   /// Latest weight in grams (NAN if not connected or no data for 2 s).
   float weight() const;
+  /// Seconds on the scale's own timer while it is running, otherwise NAN.
+  float timer() const;
+  /// Where the timer stopped, for hold_ms after that, otherwise NAN. Ignores runs under 5 s.
+  float last_timer(uint32_t hold_ms) const;
   float flow() const { return this->connected_ ? this->flow_ : NAN; }
 
  protected:
@@ -57,6 +63,10 @@ class BookooScale : public Component, public ble_client::BLEClientNode, public e
   float flow_{NAN};
   int battery_{-1};
   uint32_t last_data_ms_{0};
+  int32_t timer_ms_{-1};           // as sent by the scale; -1 = nothing received yet
+  uint32_t timer_moved_ms_{0};     // when it last went up
+  bool timer_running_{false};
+  int32_t timer_final_ms_{0};      // where it last stopped
   uint32_t last_publish_ms_{0};
   uint32_t shot_start_ms_{0};  // when start_shot() was called
   uint8_t shot_start_step_{0}; // 0 = idle; 1..3 = next command to send; 4 = check the reading

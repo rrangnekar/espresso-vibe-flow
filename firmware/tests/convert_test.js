@@ -1,10 +1,10 @@
 // Host test for the profile import (Decent and GaggiMate -> recipe), using the converter block of
-// web/profiles.js itself.   node tests/convert_test.js
+// web/page.js itself.   node tests/convert_test.js
 // The profiles below are small examples written for this test in each format's shape.
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const src = fs.readFileSync(path.join(__dirname, "../web/profiles.js"), "utf8");
+const src = fs.readFileSync(path.join(__dirname, "../web/page.js"), "utf8");
 const block = src.slice(src.indexOf("// ---- converter start"), src.indexOf("// ---- converter end"));
 const mod = { exports: {} };
 new Function("module", block)(mod);

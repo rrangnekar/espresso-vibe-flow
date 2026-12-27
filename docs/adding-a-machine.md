@@ -3,17 +3,18 @@
 > ⚠️ **Use at your own risk.** This involves mains voltage. The authors are not responsible or liable
 > for any damage, loss, injury or other incident arising from its use. See [DISCLAIMER.md](../DISCLAIMER.md).
 
-The firmware assumes only two things. The machine's own board switches a vibratory (Ulka-style)
-pump on and off, and the dimmer sits in series with that pump. Everything else about a particular machine
-goes in a machine file under `firmware/machines/`.
+Everything about a particular machine goes in a machine file under `firmware/machines/`. You only
+need the values for the features you use:
+
+- **Flow profiling** needs a vibratory (Ulka-style) pump that the machine switches on and off, with the
+  dimmer in series. Follow the steps below.
+- **Temperature control** needs a boiler with thermostats that an SSR can replace. See
+  [Setting up a machine](temperature-control.md#setting-up-a-machine).
 
 ## 1. Create the files
-```bash
-cd firmware
-cp machines/_template.yaml machines/<brand>-<model>.yaml
-cp bambino-pump.yaml <your-device>.yaml
-```
-In the device file, change `device_name`, `friendly_name`, the pins and the `machine:` package path.
+Copy the two templates as in
+[Make a build for your machine](../README.md#make-a-build-for-your-machine). `breville-bambino.yaml` is a
+finished example for flow profiling and `delonghi-ecp3630.yaml` for temperature control.
 
 ## 2. Measure the zero-cross signal
 [How the zero-cross pulses work](zero-cross.md) explains what you're looking at.
@@ -42,7 +43,7 @@ the valid window.
 
 ## 4. Calibrate and check
 1. Calibrate *Minimum pump power* (see
-   [Testing and first setup](../README.md#testing-and-first-setup)) and put the value in
+   [Testing and first setup](flow-profiling.md#testing-and-first-setup)) and put the value in
    `default_min_pump_power`.
 2. Make sure pauses and low power don't trip a flow-meter or pressure error on the machine.
 3. Pull blank shots, then real ones, and check that steam and hot water are recognised and left alone.
@@ -53,5 +54,5 @@ the flow at full power for each pressure, written as "bar:ml/min" pairs in risin
 mains voltage and frequency. If you don't know the pump, leave both empty and there's no estimate.
 
 ## 6. Document it
-Add `docs/machines/<brand>-<model>.md`, using the Bambino page as a model, and a row in the
+Add `docs/machines/<brand>-<model>.md`, using an existing page as a model, and a column in the
 *Supported machines* table of the main README.

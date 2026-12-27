@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 700" font-family="system-ui,-apple-system,Segoe UI,sans-serif">
+<rect width="1180" height="700" fill="#fff"/>
+<text x="20" y="32" font-size="20" text-anchor="start" fill="#191919" font-weight="600">DeLonghi ECP3630: stock wiring (US 120 V)</text>
+<text x="20" y="54" font-size="13" text-anchor="start" fill="#555">From photos and meter readings of one machine. Wire colours can vary: check yours with a meter, unplugged.</text>
+<polyline points="90,100 90,430" fill="none" stroke="#1565c0" stroke-width="4"/>
+<polyline points="1100,100 1100,430" fill="none" stroke="#111" stroke-width="4"/>
+<text x="90" y="90" font-size="13" text-anchor="middle" fill="#1565c0" font-weight="600">CORD: blue</text>
+<text x="1100" y="90" font-size="13" text-anchor="middle" fill="#111" font-weight="600">CORD: black</text>
+<polyline points="90,190 130,190" fill="none" stroke="#1565c0" stroke-width="3"/>
+<circle cx="138" cy="190" r="5" fill="#fff" stroke="#333" stroke-width="2"/><circle cx="192" cy="190" r="5" fill="#fff" stroke="#333" stroke-width="2"/>
+<polyline points="142,187 186,168" fill="none" stroke="#333" stroke-width="3"/>
+<polyline points="130,190 133,190" fill="none" stroke="#1565c0" stroke-width="3"/>
+<polyline points="197,190 200,190" fill="none" stroke="#1565c0" stroke-width="3"/>
+<text x="165" y="212" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">4 front to B</text>
+<polyline points="200,190 275,190" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="275" y="166" width="110" height="48" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="330.0" y="187.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Thermal fuse</text>
+<text x="330.0" y="203.0" font-size="12" text-anchor="middle" fill="#191919">in a sleeve</text>
+<polyline points="385,190 420,190" fill="none" stroke="#c62828" stroke-width="3"/>
+<rect x="420" y="162" width="110" height="56" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="475.0" y="195.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Boiler heater</text>
+<polyline points="530,190 635,190" fill="none" stroke="#c62828" stroke-width="3"/>
+<text x="545" y="182" font-size="12" text-anchor="start" fill="#191919">red</text>
+<rect x="635" y="162" width="140" height="56" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="705.0" y="187.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Steam thermostat</text>
+<text x="705.0" y="203.0" font-size="12" text-anchor="middle" fill="#191919">upper</text>
+<polyline points="775,190 870,190" fill="none" stroke="#888" stroke-width="3"/>
+<text x="784" y="182" font-size="12" text-anchor="start" fill="#191919">grey</text>
+<rect x="870" y="162" width="135" height="56" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="937.5" y="187.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Brew thermostat</text>
+<text x="937.5" y="203.0" font-size="12" text-anchor="middle" fill="#191919">lower</text>
+<polyline points="1005,190 1100,190" fill="none" stroke="#111" stroke-width="3"/>
+<polyline points="590,190 590,130 774,130" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="590" cy="190" r="5" fill="#c62828"/>
+<polyline points="806,130 1100,130" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="790" cy="130" r="16" fill="#bfe8c4" stroke="#333" stroke-width="1.5"/>
+<polyline points="779,119 801,141" fill="none" stroke="#333" stroke-width="1.5"/>
+<polyline points="779,141 801,119" fill="none" stroke="#333" stroke-width="1.5"/>
+<text x="790" y="130" font-size="12" text-anchor="middle" fill="#191919"></text>
+<text x="762" y="120" font-size="12" text-anchor="end" fill="#191919">Green lamp</text>
+<polyline points="820,190 820,270 900,270" fill="none" stroke="#888" stroke-width="3"/>
+<circle cx="820" cy="190" r="5" fill="#888"/>
+<circle cx="908" cy="270" r="5" fill="#fff" stroke="#333" stroke-width="2"/><circle cx="962" cy="270" r="5" fill="#fff" stroke="#333" stroke-width="2"/>
+<polyline points="912,267 956,248" fill="none" stroke="#333" stroke-width="3"/>
+<polyline points="900,270 903,270" fill="none" stroke="#111" stroke-width="3"/>
+<polyline points="967,270 970,270" fill="none" stroke="#111" stroke-width="3"/>
+<text x="935" y="292" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">2 back to A</text>
+<polyline points="970,270 1100,270" fill="none" stroke="#111" stroke-width="3"/>
+<text x="812" y="262" font-size="12" text-anchor="end" fill="#191919">grey</text>
+<polyline points="240,190 240,330 574,330" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="240" cy="190" r="5" fill="#c62828"/>
+<polyline points="606,330 1100,330" fill="none" stroke="#111" stroke-width="2"/>
+<circle cx="590" cy="330" r="16" fill="#f6bcbc" stroke="#333" stroke-width="1.5"/>
+<polyline points="579,319 601,341" fill="none" stroke="#333" stroke-width="1.5"/>
+<polyline points="579,341 601,319" fill="none" stroke="#333" stroke-width="1.5"/>
+<text x="590" y="330" font-size="12" text-anchor="middle" fill="#191919"></text>
+<text x="614" y="322" font-size="12" text-anchor="start" fill="#191919">Red lamp</text>
+<polyline points="240,330 240,410 300,410" fill="none" stroke="#c62828" stroke-width="3"/>
+<circle cx="240" cy="330" r="5" fill="#c62828"/>
+<circle cx="308" cy="410" r="5" fill="#fff" stroke="#333" stroke-width="2"/><circle cx="362" cy="410" r="5" fill="#fff" stroke="#333" stroke-width="2"/>
+<polyline points="312,407 356,388" fill="none" stroke="#333" stroke-width="3"/>
+<polyline points="300,410 303,410" fill="none" stroke="#c62828" stroke-width="3"/>
+<polyline points="367,410 370,410" fill="none" stroke="#c62828" stroke-width="3"/>
+<text x="335" y="432" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">B to 4 back</text>
+<polyline points="370,410 560,410" fill="none" stroke="#7a4a2b" stroke-width="3"/>
+<text x="385" y="402" font-size="12" text-anchor="start" fill="#191919">brown</text>
+<rect x="560" y="386" width="110" height="48" rx="5" fill="#fff" stroke="#333" stroke-width="1.5" />
+<text x="615.0" y="415.0" font-size="13" text-anchor="middle" fill="#191919" font-weight="600">Pump</text>
+<polyline points="670,410 1100,410" fill="none" stroke="#111" stroke-width="3"/>
+<circle cx="1100" cy="130" r="5" fill="#111"/>
+<circle cx="1100" cy="190" r="5" fill="#111"/>
+<circle cx="1100" cy="270" r="5" fill="#111"/>
+<circle cx="1100" cy="330" r="5" fill="#111"/>
+<circle cx="1100" cy="410" r="5" fill="#111"/>
+<circle cx="90" cy="190" r="5" fill="#1565c0"/>
+<text x="20" y="480" font-size="13" text-anchor="start" fill="#191919">The three switches are contacts of the one selector knob. Lines connect only where there is a dot.</text>
+<rect x="20" y="496" width="1120" height="24" fill="#eee"/>
+<text x="28" y="512" font-size="13" text-anchor="start" fill="#191919" font-weight="600">Knob</text>
+<text x="218" y="512" font-size="13" text-anchor="start" fill="#191919" font-weight="600">4 front to B</text>
+<text x="328" y="512" font-size="13" text-anchor="start" fill="#191919" font-weight="600">B to 4 back</text>
+<text x="438" y="512" font-size="13" text-anchor="start" fill="#191919" font-weight="600">2 to A</text>
+<text x="548" y="512" font-size="13" text-anchor="start" fill="#191919" font-weight="600">What happens</text>
+<polyline points="20,520 1140,520" fill="none" stroke="#ccc" stroke-width="1"/>
+<text x="28" y="536" font-size="13" text-anchor="start" fill="#191919">One left: Steam</text>
+<text x="218" y="536" font-size="13" text-anchor="start" fill="#191919">closed</text>
+<text x="328" y="536" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="438" y="536" font-size="13" text-anchor="start" fill="#191919">closed</text>
+<text x="548" y="536" font-size="13" text-anchor="start" fill="#191919">Brew thermostat bypassed, so the steam thermostat sets the temperature</text>
+<polyline points="20,544 1140,544" fill="none" stroke="#ccc" stroke-width="1"/>
+<text x="28" y="560" font-size="13" text-anchor="start" fill="#191919">Vertical: Off</text>
+<text x="218" y="560" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="328" y="560" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="438" y="560" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="548" y="560" font-size="13" text-anchor="start" fill="#191919">Everything off</text>
+<polyline points="20,568 1140,568" fill="none" stroke="#ccc" stroke-width="1"/>
+<text x="28" y="584" font-size="13" text-anchor="start" fill="#191919">One right: On</text>
+<text x="218" y="584" font-size="13" text-anchor="start" fill="#191919">closed</text>
+<text x="328" y="584" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="438" y="584" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="548" y="584" font-size="13" text-anchor="start" fill="#191919">Both thermostats in series, so the brew one opens first</text>
+<polyline points="20,592 1140,592" fill="none" stroke="#ccc" stroke-width="1"/>
+<text x="28" y="608" font-size="13" text-anchor="start" fill="#191919">Two right: Pump</text>
+<text x="218" y="608" font-size="13" text-anchor="start" fill="#191919">closed</text>
+<text x="328" y="608" font-size="13" text-anchor="start" fill="#191919">closed</text>
+<text x="438" y="608" font-size="13" text-anchor="start" fill="#191919">open</text>
+<text x="548" y="608" font-size="13" text-anchor="start" fill="#191919">As On, and the pump runs</text>
+<polyline points="20,616 1140,616" fill="none" stroke="#ccc" stroke-width="1"/>
+<text x="20" y="650" font-size="13" text-anchor="start" fill="#191919">Green lamp: across the thermostats, so it lights when one opens (up to temperature). Red lamp: lit whenever the heater circuit has power.</text>
+<text x="20" y="674" font-size="13" text-anchor="start" fill="#c62828">The knob breaks the blue side only. Which of blue and black is live was not checked, so treat every part as live while the machine is plugged in.</text>
+</svg>

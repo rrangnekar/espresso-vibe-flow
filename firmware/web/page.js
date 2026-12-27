@@ -1,4 +1,5 @@
-// EspressoVibeFlow: extra boxes on the ESPHome web page (web_server v3, `js_include`):
+// EspressoVibeFlow: the web page's title and layout on every build (web_server v3, `js_include`),
+// and with features/flow.yaml, extra boxes:
 //  - Live shot: pump power, scale flow and estimated pressure against shot time, drawn from the
 //    page's own event stream (no extra requests). Placed at the top, above the "Shot" section.
 //  - Shot history: the last 20 shots (/shots.json; shot_log component). Placed right after the
@@ -53,7 +54,7 @@
           else st.trig = "+" + f1(w) + "g";
         }
         if (s.limiter && num(s.limiter.value) > 0) once("lim", "Pressure and flow limits are left out");
-        if (num(s.temperature) > 0) once("temp", "Temperatures are left out (the machine controls its own)");
+        if (num(s.temperature) > 0) once("temp", "Temperatures are left out");
         out.push(st);
         prev = target;
       });
@@ -87,7 +88,7 @@
           else { once("tg" + tg.type, "Stops on " + tg.type + " are left out (the phase runs its time)"); return; }
           if (!trig) trig = t; else once("two", "Where a phase has several stops, only one is kept");
         });
-        if (num(ph.temperature) > 0 || num(j.temperature) > 0) once("temp", "Temperatures are left out (the machine controls its own)");
+        if (num(ph.temperature) > 0 || num(j.temperature) > 0) once("temp", "Temperatures are left out");
         var pi = ph.phase === "preinfusion", tr = ph.transition || {}, rd = num(tr.duration);
         var start = prev === null ? target : prev;
         if (tr.type && tr.type !== "instant" && rd > 0 && start !== target) {
@@ -259,7 +260,10 @@
   var ACTIVE = "";  // the selected profile's name (/profiles.json, then the page's event stream)
   var REC = "";     // its recommendation, e.g. "medium 1:2 18g/36g" (same sources)
   var FLUSH = "";   // a pending Flush goes back to this profile after the next shot (/profiles.json)
-  var MACHINE = "Machine";  // espresso machine name, from /profiles.json (YAML: machine_name)
+  var HISTORY = false;  // the build has features/history.yaml (/profiles.json): show the chart and history boxes
+  var MACHINE = "Machine";  // espresso machine name, from the device's friendly name "<project> <machine>"
+  var FLOW = true;   // false when the page has no Shot section: a build without features/flow.yaml
+  var HEATER = "";   // Heater status, the subheading of a build without profiles
 
   // Same styles for both boxes: added to the page and to ESPHome's entity-table shadow root.
   var BOX = "bp-box";
@@ -861,6 +865,8 @@
     }
     // Page title: "<project> · <machine>".
     var h1 = ar.querySelector("h1");
+    var named = h1 && h1.textContent.trim().match(/^EspressoVibeFlow ([^·].*)$/);
+    if (named && MACHINE === "Machine") MACHINE = named[1];
     if (h1 && MACHINE !== "Machine") {
       var title = PROJECT + " · " + MACHINE;
       if (h1.textContent.trim() !== title) {
@@ -871,8 +877,8 @@
       }
       if (document.title !== title) document.title = title;
     }
-    // Subheading: the active profile and its recommendation, in place of ESPHome's hidden "started ... ago" line.
-    if (h1 && ACTIVE) {
+    // Subheading: the active profile and its recommendation (or the heater status), in place of ESPHome's hidden "started ... ago" line.
+    if (h1 && (ACTIVE || HEATER)) {
       var sub = ar.getElementById("bp-sub");
       if (!sub) {
         sub = document.createElement("div");
@@ -881,7 +887,7 @@
       }
       var anchor = h1.nextElementSibling && h1.nextElementSibling.id !== "bp-sub" ? h1.nextElementSibling : h1;
       if (anchor.nextElementSibling !== sub) anchor.after(sub);
-      var txt = ACTIVE + (FLUSH ? " (flush, then " + FLUSH + ")" : "") + (REC ? " - " + REC : "");
+      var txt = !ACTIVE ? HEATER : ACTIVE + (FLUSH ? " (flush, then " + FLUSH + ")" : "") + (REC ? " - " + REC : "");
       if (sub.textContent !== txt) sub.textContent = txt;
     }
     var table = ar.querySelector("esp-entity-table"), box = document.getElementById(ID) || ar.getElementById(ID);
@@ -916,19 +922,20 @@
       if (prow && prow.nextElementSibling !== pickEl()) prow.after(pickEl());
       shotRows(root);
       var heads = root.querySelectorAll(".tab-header");
+      if (heads.length && !observed) {
+        observed = true;
+        new MutationObserver(function () { place(); }).observe(root, { childList: true, subtree: true });
+      }
       for (var i = 0; i < heads.length; i++) {
         if (heads[i].textContent.trim() !== HISTORY_AFTER) continue;
         var after = heads[i].nextElementSibling;  // the section's entity list
         var live = liveEl();
-        if (heads[i].previousElementSibling !== live) heads[i].before(live);  // Live shot above Shot
-        if (after && after.nextElementSibling !== el) after.after(el);
-        if (!observed) {
-          observed = true;
-          new MutationObserver(function () { place(); }).observe(root, { childList: true, subtree: true });
-        }
+        if (HISTORY && heads[i].previousElementSibling !== live) heads[i].before(live);  // Live shot above Shot
+        if (HISTORY && after && after.nextElementSibling !== el) after.after(el);
         return;
       }
     }
+    if (!HISTORY) return;
     // Fallback: below the profiles box at the end of the page.
     if (!el.parentNode) {
       var app0 = document.querySelector("esp-app");
@@ -944,14 +951,15 @@
                   "sensor/Machine pre-infusion time"];
   var settings = {};
   function render(quick) {
-    if (busy) return;
+    if (busy || !FLOW) return;
     busy = true;
     var r = [];
     var have = SETTINGS.every(function (k) { return k in settings; });
     var seq = [
       function () { return getJSON("/profiles.json"); },
       function () {
-        return quick && lastShots ? Promise.resolve(lastShots) :
+        HISTORY = !!r[0].history;
+        return !HISTORY ? null : quick && lastShots ? Promise.resolve(lastShots) :
           getJSON("/shots.json?offset=0&limit=20").catch(function () { return { total: 0, count: 0, max: 100, shots: [] }; });
       },
     ].concat(SETTINGS.map(function (k) {
@@ -994,9 +1002,14 @@
       drawPick();
       layout();
       lastShots = shots;
-      drawShots();
+      if (HISTORY) drawShots();
       place();
     }).catch(function (e) {
+      var root = tableRoot(), heads = root ? [].slice.call(root.querySelectorAll(".tab-header")) : [];
+      if (heads.length && !heads.some(function (h) { return h.textContent.trim() === HISTORY_AFTER; })) {
+        FLOW = false;
+        return entity(encodeURI("text_sensor/Heater status")).then(function (v) { if (v && !HEATER) HEATER = v; layout(); });
+      }
       console.warn("profiles panel:", e);
     }).then(function () { busy = false; });
   }
@@ -1061,6 +1074,7 @@
       drawPick();
       layout();
     }
+    if (id === "text_sensor/Heater status" && typeof j.value === "string") { HEATER = j.value; layout(); }
     if (id === "text_sensor/Recommendation" && typeof j.value === "string") { REC = j.value; layout(); }
     if (id === "select/Shot profile" || id === "text/Profile recipe" || id === "text/Profile name" || id === "number/Minimum pump power" ||
         id === "select/Pre-infusion handover" || id === "number/Handover time") soon();

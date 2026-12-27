@@ -3,8 +3,9 @@
 # Guide: docs/adding-a-machine.md. Measure with the "Zero-cross logging" switch
 # (log tag zcdiag) with the dimmer in passthrough, before trusting any value here.
 #
-# Requirements: a vibratory (Ulka-style) pump switched by the machine's own board,
-# and the dimmer wired in series with it. The machine keeps all its own controls.
+# Fill in the parts for the features you use and delete the rest:
+#   flow.yaml, shot-weight.yaml     a vibratory (Ulka-style) pump switched by the machine, dimmer in series
+#   temperature.yaml, heater.yaml   a boiler whose thermostats the SSR replaces
 # =============================================================================
 substitutions:
   machine_name: "Brand Model"
@@ -49,3 +50,20 @@ substitutions:
   #           Ulka EP4FM "0:450,4:350,6:280,8:250,10:200,12:170,14:150,16:100,19:0"
   pump_model: ""
   pump_curve: ""
+
+  # ---- Boiler ---------------------------------------------------------------------------
+  # Guide: docs/temperature-control.md. Temperatures at the sensor, in C.
+  boiler_brew_max: "110"           # highest targets, whatever is set on the page
+  boiler_steam_max: "135"
+  boiler_trip: "150"               # off with a fault: 10 C or more above steam_max, below the thermal fuse
+  boiler_heat_rate: "1.5"          # C/s at full power. Too high stops heating early, which is the safe side
+  boiler_heat_lag: "30"            # s the temperature keeps rising after the heater stops
+  boiler_heat_loss: "0.0007"
+  steam_ready_below: "10"          # steam is usable this far below its target
+  default_brew_temperature: "93"   # as displayed
+  default_steam_temperature: "120"
+  default_brew_offset: "10"        # sensor minus water
+  default_steam_offset: "10"
+  default_pid_kp: "20"             # then run Autotune
+  default_pid_ki: "0.02"
+  default_pid_kd: "300"

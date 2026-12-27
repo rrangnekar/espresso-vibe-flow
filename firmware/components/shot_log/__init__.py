@@ -21,6 +21,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
+    cg.add_define("USE_SHOT_LOG")  # /profiles.json tells the web page there is a history
     base = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
     var = cg.new_Pvariable(config[CONF_ID], base)
     await cg.register_component(var, config)

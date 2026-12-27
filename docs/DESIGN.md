@@ -3,12 +3,17 @@
 How the firmware is put together, and why. Machine measurements are in [`docs/machines/`](machines/),
 and the zero-cross signal is explained in [zero-cross.md](zero-cross.md).
 
-## Layers
-The **device file** (for example `bambino-pump.yaml`) holds the name, pins and defaults, and
-includes the other two layers as packages. The **machine file** (`machines/<machine>.yaml`) holds
-every machine-specific value as a substitution. **`core.yaml`** is the generic firmware. It has no
-defaults for machine values, so a machine file that leaves one out fails `esphome config`.
-Substitutions in the device file override both.
+## Layers and features
+The **device file** holds the name, pins, defaults and the list of features, and includes the rest as
+packages. The **machine file** (`machines/<machine>.yaml`) holds every machine-specific value as a
+substitution. **`core.yaml`** is the base, and each file in **`features/`** adds one optional feature.
+A feature has no defaults for machine values, so leaving one out fails `esphome config`.
+Substitutions in the device file override all of them.
+
+A feature can't refer to an entity that may not be in the build. `flow.yaml` therefore owns the values
+others add to it (`cup_g`, `cup_flow`, `est_bar`, NAN without a scale) and calls empty hook scripts that
+`shot-weight.yaml` and `history.yaml` extend. `shot_ending` cleans up the measurements and `shot_ended` logs
+them, so the order of the packages doesn't matter. `shared_state.h` does the same job for the display.
 
 ## Pump output (`psm_pump`)
 A Bresenham accumulator decides once per mains cycle whether to pass it, and the gate is held for
@@ -31,7 +36,7 @@ The handover is Auto-detect (full power steady for *Handover time*), Fixed time 
 press) or Off (the ESP32 runs the pump from the start, without steam or hot-water protection).
 
 ## Profiles (`shot_profiles`)
-Every profile is a text recipe. `core.yaml` holds the defaults, `profile_parser.h` parses them, and
+Every profile is a text recipe. `features/flow.yaml` holds the defaults, `profile_parser.h` parses them, and
 `select.py` repeats the same checks at compile time so a bad default fails the build. The *Profile
 recipe* text entity shows and edits the selected profile, and *Profile name* renames it. Recipes
 (`recipe:<default name>`), names (`name:<default name>`) and the selection are saved per slot under
@@ -44,7 +49,7 @@ level and a ratio rounded to a whole or half, from the parsed steps. A soak (low
 the first strong one, weighted by power and trigger wait) and a pump-off bloom point to lighter
 roasts; a peak under about 78 % reads as a turbo shot; a long decline or bloom-and-taper points to
 longer ratios. The weights are fitted so the built-in recipes land where they're meant to, and
-`core.yaml` lists the built-ins in that order, darkest first. It's information only and never
+`features/flow.yaml` lists the built-ins in that order, darkest first. It's information only and never
 changes a shot. `/profiles.json` carries it per profile (`rec`) for the page's subheading and cards.
 
 *Flush* stores the selected profile in a restored global (`flush_prev`) and selects
@@ -52,7 +57,7 @@ changes a shot. `/profiles.json` carries it per profile (`rec`) for the page's s
 the stored profile is selected again; picking a profile by hand in between cancels the return.
 `/profiles.json` reports the pending return (`flush_to`) for the subheading.
 
-The import (`web/profiles.js`, between the converter markers, tested by `tests/convert_test.js`)
+The import (`web/page.js`, between the converter markers, tested by `tests/convert_test.js`)
 reads Decent (JSON, or the older Tcl list format) and GaggiMate JSON in the browser and turns it
 into a recipe. Pressure targets map to
 power linearly up to 9 bar and flow targets up to 2 ml/s; weight and flow exits become triggers;
@@ -112,8 +117,30 @@ serves one trace when its history row is clicked, and `n=live` serves the shot r
 page opened mid-shot). The web server runs in its own task, so the
 request asks the main loop to read flash and waits for it.
 
+## Heater control (`boiler_heater`)
+`heater.h` is plain C++ and is tested against simulated boilers. It gets every sensor reading and is
+called on every loop, and its answer is the SSR's state. It always starts Off, and every fault and time
+limit ends at Off.
+
+The sensor sees heat late (about 30 s on the DeLonghi), so the code tracks the heat still on its way and
+judges by where the temperature is heading. Brew heats fully on or off until 2 °C below the target, or
+until all the heat has arrived, then PID takes over. The PID adds the power that replaces heat lost at the
+target and stops integrating at its limits. Steam is on/off throughout. A partly empty boiler heats
+faster, so Brew also goes by the measured rise.
+
+Heat can be added but not taken away, so a false low reading warms the boiler. The probe is therefore read
+four times a second and passed on as the median of 9, the PID's slope is taken over 6 s, and the stuck-SSR
+check needs six readings to agree.
+
+Limits and response come from the machine file as `BoilerConfig`, and `__init__.py` rejects limits that
+don't rise in order. Autotune is a step test: full power from cool, the steepest rise and the delay read
+off the curve, and gains from Skogestad's rules.
+
+A restart turns the heater off, so the Wi-Fi restart in `core.yaml` waits while a mode is selected or
+a fault is showing.
+
 ## Web page and entities
-`web/profiles.js` puts the Live shot chart just above ESPHome's Shot section and the Shot history
+`web/page.js` puts the Live shot chart just above ESPHome's Shot section and the Shot history
 box right after it (inside the entity table's shadow DOM, kept in place by a MutationObserver) the selected profile's graph and step table right after the *Profile recipe* row, and a Recipe syntax box at the bottom. The graph is redrawn soon after the page's event stream reports a change to the profile, recipe, minimum or handover.
 On the page, a grid of profile cards (name, recommendation and a small power curve) replaces ESPHome's
 *Shot profile* dropdown, which stays in Home Assistant; the cards take new names from `/profiles.json`,
@@ -127,7 +154,7 @@ Requests go one at a time with retries, because the ESP32's web server has few s
 chart listens to the page's own event stream (`window.source`) for *Pump power*, *Scale flow*,
 *Estimated pressure*, *Shot running* and *Shot phase*. Its only request is
 `/shot_trace.json?n=live` (the trace recorded so far) when the page is opened mid-shot. Home Assistant
-gets the same 25 entities.
+gets the same entities.
 
 To keep that stream prompt, `net_nodelay.h` turns off Nagle's algorithm on the device's TCP sockets
 (checked once a second): with it on, each small event waits for the browser's delayed
@@ -140,7 +167,10 @@ once a minute.
 | During a shot | Shot running, Shot phase, Shot time, Pump power, Estimated pressure |
 | Settings | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Profile status, Zero-cross logging, Uptime |
-| Scale | Scale, Scale weight, Scale flow, Scale battery |
+| Scale | Scale, Scale weight, Scale flow, Scale battery, Tare scale |
+| Boiler | Brew, Steam, Off, Boiler temperature, Boiler ready, Heater status, Brew temperature, Steam temperature, Heater power |
+| Boiler settings | External reading, Brew offset, Steam offset, Fast heat below, PID Kp, PID Ki, PID Kd, Autotune, Screen off after |
+| Boiler diagnostic | Sensor without offset, Electronics temperature |
 
 ## Gotchas
 - `${sensor_interval}.0f` inside a lambda breaks the compile, so there's a separate

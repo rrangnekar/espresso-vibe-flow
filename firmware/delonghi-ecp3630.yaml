@@ -1,0 +1,34 @@
+# =============================================================================
+# DEVICE: DeLonghi ECP3630. Temperature, heater control, switch, OLED and scale. No dimmer.
+# ESP32 + MAX31855 with a K-type probe, SSR for the heater, Brew/Off/Steam switch, OLED.
+# Wiring: docs/machines/delonghi-ecp3630.md
+# =============================================================================
+
+substitutions:
+  device_name: delonghi-ecp3630
+  friendly_name: EspressoVibeFlow ${machine_name}
+  fallback_ap_ssid: "EspressoVibeFlow ECP3630"
+  board: esp32dev
+
+  # Pins, as wired. None of them clash with the dimmer's (GPIO18 and GPIO19).
+  temp_clk_pin: GPIO16             # MAX31855 CLK
+  temp_do_pin: GPIO5               # MAX31855 DO
+  temp_cs_pin: GPIO15              # MAX31855 CS
+  ssr_pin: GPIO17                  # SSR, through the transistor
+  switch_brew_pin: GPIO4
+  switch_steam_pin: GPIO21
+  oled_sda_pin: GPIO22
+  oled_scl_pin: GPIO23
+
+packages:
+  machine: !include machines/delonghi-ecp3630.yaml
+  core: !include core.yaml
+  temperature: !include features/temperature.yaml
+  heater: !include features/heater.yaml
+  mode_switch: !include features/mode-switch.yaml
+  oled: !include features/oled.yaml
+  scale: !include features/scale.yaml        # leave out without a scale
+  # With a dimmer on the pump (shot-weight needs the scale):
+  # flow: !include features/flow.yaml
+  # shot_weight: !include features/shot-weight.yaml
+  # history: !include features/history.yaml

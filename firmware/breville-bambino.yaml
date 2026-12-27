@@ -1,25 +1,20 @@
 # =============================================================================
-# DEVICE (example): an EspressoVibeFlow controller on a Breville Bambino.
+# DEVICE: Breville Bambino. Flow profiling, scale and history. No temperature control: the machine has its own.
+# Notes: docs/machines/breville-bambino.md
 # ESP32 + RobotDyn AC dimmer (Z-C / DIM version) in series with the machine's pump.
 #
 #   Dimmer VCC -> ESP32 3V3 (not 5V) | GND -> GND | Z-C -> ${zc_pin} | DIM -> ${gate_pin}
 #   Mains: the machine's switched pump wire -> dimmer L-IN, L-OUT -> pump;
 #          other pump wire straight through, tapped to dimmer N.
 #
-# For another machine: copy this file, pick (or write) a machine file under machines/,
-# and change the device settings. Any substitution from core.yaml or the machine file
-# can be overridden here.
-#  - DEVICE / HARDWARE values are compiled in (re-flash to change).
-#  - DEFAULTS are first-boot values for settings you can also change live in the web UI /
-#    Home Assistant. Live changes are saved to flash. "Reset settings" re-applies the Configuration ones.
-#  - Shot profile recipes are in core.yaml (`select: platform: shot_profiles`).
+# Default settings below apply on first boot. Changes made on the web page are saved on the ESP32.
 # =============================================================================
 
 substitutions:
   # ---- Device -----------------------------------------------------------------
-  device_name: bambino-pump
-  friendly_name: EspressoVibeFlow
-  fallback_ap_ssid: "EspressoVibeFlow Setup"
+  device_name: breville-bambino
+  friendly_name: EspressoVibeFlow ${machine_name}
+  fallback_ap_ssid: "EspressoVibeFlow Bambino"
   board: esp32dev
 
   # ---- Hardware ---------------------------------------------------------------
@@ -28,7 +23,7 @@ substitutions:
   zc_edge: RISING                  # RISING or FALLING edge of the Z-C pulse
 
   # ---- Defaults (first boot / "Reset settings") -------------------------------
-  default_profile: "Stock profile"    # a profile name (see core.yaml), or "Manual"
+  default_profile: "Stock profile"    # a profile name (see features/flow.yaml), or "Manual"
   default_manual_power: "100"              # % of full power (0 off, 100 full)
   default_shot_end_delay: "2.0"            # s with pump off before a shot counts as over
   # Default recipes of the Custom slots (default_custom_1 .. default_custom_10). Unset = empty slot.
@@ -36,4 +31,8 @@ substitutions:
 packages:
   machine: !include machines/breville-bambino.yaml
   core: !include core.yaml
+  flow: !include features/flow.yaml
+  scale: !include features/scale.yaml        # leave out without a scale, with the next line
+  shot_weight: !include features/shot-weight.yaml
+  history: !include features/history.yaml    # leave out to save memory
   # Bench test without mains: build bench.yaml instead (a separate bench device).
