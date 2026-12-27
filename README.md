@@ -16,6 +16,10 @@ The machine keeps its own controls, and a Bluetooth scale and a small display ca
 > opening it. **The authors are not responsible or liable for any damage, loss, injury or other
 > untoward incident arising from the use of this project.** See [DISCLAIMER.md](DISCLAIMER.md).
 
+| Breville Bambino | DeLonghi ECP3630 |
+|---|---|
+| <img src="docs/machines/breville-bambino-installed.jpg" width="400" alt="EspressoVibeFlow installed beside a Breville Bambino, with a Bluetooth scale on the drip tray"> | <img src="docs/machines/delonghi-ecp3630-installed.jpg" width="400" alt="EspressoVibeFlow on a DeLonghi ECP3630 in Steam: the display shows the temperature and the cup weight, above the Brew/Steam switch, with a Bluetooth scale on the drip tray"> |
+
 ## Why this project
 Full controller mods such as [GaggiMate](https://github.com/jniebuhr/gaggimate) are excellent, but
 they take over the whole machine, usually with a pressure sensor plumbed into the water path,
