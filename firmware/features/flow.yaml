@@ -50,7 +50,6 @@ esphome:
             id: shot_phase
             state: "Idle"
         - lambda: "id(pump).set_diagnostics(id(zc_logging).state);"
-        - lambda: "id(profile_select).set_flush_to(id(flush_prev));"  # a flush still pending from before a restart
 
 web_server:
   sorting_groups:
@@ -75,7 +74,6 @@ output:
 globals:
   - id: flush_prev         # Flush: the profile to go back to after the next shot (-1 = none)
     type: int
-    restore_value: true
     initial_value: "-1"
   - id: shot_start_ms      # the machine started the pump
     type: uint32_t

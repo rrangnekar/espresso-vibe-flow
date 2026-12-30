@@ -1,13 +1,18 @@
 # =============================================================================
 # FEATURE: shot history and charts. Needs flow.yaml (pump dimmer) or scale-shots.yaml (no dimmer).
-# Keeps the last 20 shots with their graphs in flash, and adds the Live shot chart and Shot history to
+# Keeps the last 20 shots with their graphs in flash (one write per shot), and adds the Live shot chart and Shot history to
 # the web page. Uses the most memory.
 #
 # Each graph shows what the build measures:
 #   pump power           flow.yaml
 #   flow, est. pressure  shot-weight.yaml or scale-shots.yaml, while the scale is connected
-#   temperature          temperature.yaml
+#   temperature          temperature.yaml, with the 15 s before the shot and 30 s of recovery after it
+#   heater power         heater.yaml
 # =============================================================================
+
+substitutions:
+  shot_lead_s: "15"               # with temperature.yaml: this much of the boiler before each shot
+  shot_min_temperature: "50"      # C. A shot with a colder boiler isn't kept
 
 # Wall clock for the history (internet time; the timezone is taken from the computer that compiles
 # the firmware).
@@ -33,6 +38,10 @@ script:
           auto now = id(sntp_time).now();
           id(shot_start_epoch) = now.is_valid() ? (uint32_t) now.timestamp : 0;
           id(shot_history).trace_begin();
+          const auto &s = evf::state;
+          float t, power;
+          for (int ago = ${shot_lead_s}; ago > 0 && s.boiler_ago != nullptr; ago--)
+            if (s.boiler_ago(ago, t, power)) id(shot_history).trace_lead(t, power);
   - id: !extend phase_changed
     then:
       - lambda: |-
@@ -41,11 +50,12 @@ script:
   - id: !extend shot_ended
     then:
       - lambda: |-
-          if (flush) {
+          if (flush || evf::state.temperature < ${shot_min_temperature}) {  // false without a probe (NAN)
             id(shot_history).trace_discard();
             return;
           }
           const auto &s = evf::state.last_shot;
+          id(shot_history).trace_settings(evf::state.target, evf::state.offset, evf::state.shot_heating);
           id(shot_history).record(id(shot_start_epoch), s.seconds, s.pi_seconds, s.average_power, s.minimum_power,
                                   s.grams, s.pi_grams, s.profile, s.triggers);
           id(settle_shot) = id(shot_history).total();
@@ -58,4 +68,5 @@ interval:
     then:
       - lambda: |-
           const auto &s = evf::state;
-          if (s.recording) id(shot_history).trace_sample(s.power, s.flow, s.bar, s.temperature);
+          if (s.recording || id(shot_history).recovering())
+            id(shot_history).trace_sample(s.power, s.flow, s.bar, s.temperature, s.heater_power);

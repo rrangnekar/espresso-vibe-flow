@@ -40,6 +40,7 @@ How features work together:
 | Path | Contents |
 |---|---|
 | `components/psm_pump/` | The pump driver, with pulse-skip modulation and zero-cross detection by pulse width. |
+| `components/boiler_log/` | The last 10 minutes of the boiler, in RAM. |
 | `components/boiler_heater/` | Heater control. `heater.h` has the modes, limits and fault checks, `pid.h` the PID and autotune, `mode_switch.h` the switch. All plain C++ except the small ESPHome wrapper |
 | `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
 | `components/shot_log/` | Shot history (last 20 shots) and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` (`n=live` for the shot running now) |
@@ -53,6 +54,7 @@ How features work together:
 | `tests/parser_test.cpp` | Host test for the recipe parser, step runner, recommendation and pump curve |
 | `tests/heater_test.cpp`, `tests/boiler_model.h` | Host test for the heater, switch and screen timer against simulated boilers |
 | `tests/weight_hold_test.cpp` | Host test for the last cup weight, with a recorded shot |
+| `tests/boiler_ring_test.cpp` | Host test for the 10-minute boiler buffer |
 | `tests/scale_shot_test.cpp` | Host test for finding shots from the scale |
 | `tests/check_builds.sh` | Validates the example devices and every mix of features |
 | `tests/convert_test.js` | Host test for the Decent and GaggiMate import (node) |
@@ -68,6 +70,7 @@ cd firmware
 g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
 g++ -std=c++17 -o /tmp/ht tests/heater_test.cpp && /tmp/ht
 g++ -std=c++17 -o /tmp/wh tests/weight_hold_test.cpp && /tmp/wh
+g++ -std=c++17 -o /tmp/br tests/boiler_ring_test.cpp && /tmp/br
 g++ -std=c++17 -o /tmp/ss tests/scale_shot_test.cpp && /tmp/ss
 node tests/convert_test.js
 tests/check_builds.sh                                 # every mix of features
@@ -110,6 +113,8 @@ These live in the feature files and can be overridden in a device file:
 | `settle_step_g`, `settle_quiet_ms`, `settle_max_ms` | 0.3 g, 5 s, 90 s | When the drips count as settled for the final yield |
 | `weight_min_rise_g`, `weight_rise_max_g`, `weight_drop_max_g` | 3, 3, 0.5 g | Scale filtering for a missing cup, bumps and lifted cups |
 | `pressure_smoothing_s`, `pressure_min_power`, `pressure_min_weight_g`, `pressure_min_flow` | 2 s, 30 %, 1 g, 0 (0.5 g/s in `scale-shots.yaml`) | When the pressure estimate is shown and how much it's smoothed |
+| `flash_write_interval` | 30 s | Changed settings are written to flash together, this often |
+| `shot_lead_s`, `shot_min_temperature` | 15 s, 50 °C | `history.yaml` with a boiler probe: how much of the boiler before the shot is kept, and the coldest boiler that counts as a shot |
 | `shot_end_pause_s` | 15 s | `scale-shots.yaml`: less than 1 g in this long ends the shot |
 | `shot_min_g`, `shot_min_s`, `shot_max_flow` | 8 g, 8 s, 3 g/s | `scale-shots.yaml`: smaller, shorter or faster than this isn't kept |
 | `control_interval`, `sensor_interval_ms` | 20ms, 500 | How often the pump power is recalculated and sensors report |

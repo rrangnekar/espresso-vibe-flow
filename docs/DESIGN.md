@@ -58,7 +58,7 @@ longer ratios. The weights are fitted so the built-in recipes land where they're
 `features/flow.yaml` lists the built-ins in that order, darkest first. It's information only and never
 changes a shot. `/profiles.json` carries it per profile (`rec`) for the page's subheading and cards.
 
-*Flush* stores the selected profile in a restored global (`flush_prev`) and selects
+*Flush* remembers the selected profile (`flush_prev`, in RAM only, so a restart cancels the flush) and selects
 `flush_profile` (Stock profile). When that shot ends, its trace is dropped instead of logged and
 the stored profile is selected again; picking a profile by hand in between cancels the return.
 `/profiles.json` reports the pending return (`flush_to`) for the subheading.
@@ -116,9 +116,14 @@ first. POST `/shots/clear` empties the history. Each record keeps the grams adde
 and at the last pump stroke, and how each triggered step ended (`Soak +2.0g 6.1s, Peak max 8s`,
 `Hold skipped 5.4g`), which the shot graph shows under its time axis.
 
-Each slot also has a trace in its own flash entry (`shot_trace_<slot>`, about 800 bytes, or 1.2 KB with temperature). It holds
+Each slot also has a trace in its own flash entry (`shot_trace_<slot>`, about 800 bytes, or 1.9 KB with a boiler probe). It holds
 pump power, scale flow, estimated pressure and, with `temperature.yaml`, temperature every 0.5 s for up to 100 s, plus up to 10 phase changes.
-It's recorded in RAM from the button press and saved with the shot. `/shot_trace.json?n=<shot>`
+It's recorded in RAM from the button press. With a boiler probe it also has heater power, the settings used, the
+15 s before the shot (copied from the boiler buffer below) and 30 s of recovery.
+
+A shot is written to flash once, with its trace, when the recovery and the final weight are in (at most 30 s after
+the end). A restart or an update writes it sooner; losing power before then loses it. Shots with the boiler below
+`shot_min_temperature` and rinses are never written. `/shot_trace.json?n=<shot>`
 serves one trace when its history row is clicked, and `n=live` serves the shot running now (for a
 page opened mid-shot). The web server runs in its own task, so the
 request asks the main loop to read flash and waits for it.
@@ -126,6 +131,11 @@ request asks the main loop to read flash and waits for it.
 Without a dimmer, `scale_shot.h` finds shots in the scale's readings: 0.5 g within 5 s, away from any jump, starts
 one. It ends when readings stop fitting a filling cup for 2 s, or after 15 s with less than 1 g. The shot time
 ends at the last gram that took under 3 s.
+
+## Boiler buffer (`boiler_log`)
+Temperature, target and heater power once a second for the last 10 minutes, in a 3 KB ring buffer in RAM. Never
+written to flash. `/boiler.bin` serves the buffer as it is in memory, so a request needs no free heap; the layout is in
+`boiler_ring.h` and read by `readBoiler()` in `web/page.js`.
 
 ## Heater control (`boiler_heater`)
 `heater.h` is plain C++ and is tested against simulated boilers. It gets every sensor reading and is

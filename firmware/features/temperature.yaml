@@ -1,6 +1,7 @@
 # =============================================================================
 # FEATURE: boiler temperature. A K-type probe on the boiler, read by a MAX31855. Works alone and
-# only measures. heater.yaml adds control.
+# only measures. heater.yaml adds control. The last 10 minutes are kept in RAM for the web page's chart
+# and for the start of each shot's graph.
 #
 # The machine file must set: default_brew_offset.
 # =============================================================================
@@ -20,6 +21,18 @@ esphome:
 web_server:
   sorting_groups:
     - { id: grp_boiler, name: "Boiler", sorting_weight: -9.5 }  # after Shot (-10) and its history: shots come first
+
+boiler_log:
+  id: boiler_history
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          auto &s = evf::state;
+          s.offset = id(temp_offset);
+          s.boiler_ago = [](uint16_t seconds, float &t, float &power) { return id(boiler_history).ago(seconds, t, power); };
+          id(boiler_history).add(id(boiler_temperature).state, s.target, s.heater_power);
 
 globals:
   - id: temp_offset        # taken off the reading before it is shown

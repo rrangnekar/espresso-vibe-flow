@@ -36,7 +36,13 @@ struct SharedState {
   // temperature.yaml
   bool has_temperature = false;
   float temperature = NAN;    // as displayed, offset included
+  float offset = NAN;         // sensor minus water
+  // The boiler `seconds` ago, from the last 10 minutes. False if it isn't known. nullptr = no probe.
+  bool (*boiler_ago)(uint16_t seconds, float &temperature, float &heater_power) = nullptr;
   // heater.yaml
+  float target = NAN;         // C as displayed, NAN = off
+  float heater_power = NAN;   // %
+  float shot_heating = NAN;   // %
   bool has_heater = false;
   bool brewing = false;       // Brew is selected
   bool heater_on = false;     // a mode other than Off is selected

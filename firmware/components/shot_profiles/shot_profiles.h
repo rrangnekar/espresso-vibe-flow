@@ -435,7 +435,7 @@ class ShotProfileSelect : public select::Select, public Component {
 
   void control(size_t index) override {
     this->publish_state(index);
-    if (this->restore_) {
+    if (this->restore_ && this->flush_to_ < 0) {  // a flush is temporary: not written to flash
       const uint32_t h = fnv1_hash(this->default_name_[index]);
       this->sel_pref_.save(&h);
     }

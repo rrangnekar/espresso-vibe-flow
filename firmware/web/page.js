@@ -754,18 +754,30 @@
     if (!t || t === "loading") return '<div class="note">Loading the graph…</div>';
     if (t === "error") return '<div class="note">Couldn\'t load the graph.</div>';
     if (t.none) return '<div class="note">No graph available.</div>';
-    var d = { marks: t.marks || [] }, end = s.d + 1;
+    // With a boiler probe the graph starts before the shot (`lead` samples) and goes on after it.
+    var lead = t.lead || 0, d = { key: "shot" + s.n, marks: t.marks || [], t0: -lead * t.dt, end: s.d };
+    var last = -lead * t.dt, end = t.lead === undefined ? s.d + 1 : Infinity;
     KEYS.forEach(function (k) {
       d[k] = [];
-      (t[k] || []).forEach(function (v, i) { if (i * t.dt <= end) d[k].push([i * t.dt, v]); });
+      (t[k] || []).forEach(function (v, i) {
+        var at = (i - lead) * t.dt;
+        if (at > end) return;
+        d[k].push([at, v]);
+        last = Math.max(last, at);
+      });
     });
+    if (t.target !== undefined) d.target = [[d.t0, t.target], [last, t.target]];
     d.marks = d.marks.filter(function (m) { return m[0] <= end; });
     d.why = trigLabels(s.tr, d.marks);
-    return chartSvg(d, Math.min(end, (t.flow || []).length * t.dt)) +
+    return chartSvg(d, last) +
       '<div class="legend">' + KEYS.filter(function (k) { return lastVal(d[k]) !== null; }).map(function (k) {
         return legendItem(COLORS[k], NAMES[k] + " (" + UNITS[k] + ")");
       }).join("") + "</div>" +
-      '<div class="note">Shot #' + s.n + " · " + esc(s.p) + " · " + fmt(s.d, 1) + " s</div>";
+      '<div class="note">Shot #' + s.n + " · " + esc(s.p) + " · " + fmt(s.d, 1) + " s" +
+      (t.target === undefined ? "" : " · target " + fmt(t.target, 1) + " °C") +
+      (t.offset === undefined ? "" : " · offset " + fmt(t.offset, 1) + " °C") +
+      (t.shot_heating === undefined ? "" : " · shot heating " + fmt(t.shot_heating, 0) + " %") +
+      (t.more ? " · still recording the recovery" : "") + "</div>";
   }
   // What ended each step, from the shot's trigger notes ("Soak +2.0g 6.1s, Peak max 8s, Hold skipped 5.4g"):
   // a label for the mark where the next step starts, keyed by mark index.
@@ -788,10 +800,15 @@
     else openTraces[n] = true;
     if (openTraces[n] && (!traces[n] || traces[n] === "error")) {
       traces[n] = "loading";
-      getJSON("/shot_trace.json?n=" + n).then(function (t) { traces[n] = t; })
-        .catch(function () { traces[n] = "error"; }).then(drawShots);
+      loadTrace(n);
     }
     drawShots();
+  }
+  function loadTrace(n) {
+    getJSON("/shot_trace.json?n=" + n).then(function (t) {
+      traces[n] = t;
+      if (t.more) setTimeout(function () { loadTrace(n); }, 10000);
+    }).catch(function () { traces[n] = "error"; }).then(drawShots);
   }
   function explain(minp, mode, piS) {
     var ho = mode === "Off" ? "from the button press" : mode === "Fixed time" ? fmt(piS, 1) + " s after the button press" :
@@ -817,6 +834,7 @@
       shotsNode = document.createElement("section");
       shotsNode.id = SHOTS_ID;
       shotsNode.className = BOX;
+      hoverOn(shotsNode);
     }
     return shotsNode;
   }
@@ -1070,16 +1088,16 @@
   // ---- Live shot chart ---------------------------------------------------------------
   // Samples come from ESPHome's state events. Each series is a list of [seconds since the
   // button press, value or null]. A new shot clears the chart; the last shot stays until then.
-  var KEYS = ["power", "flow", "bar", "temp"];  // a series without any values is left out
-  var COLORS = { power: "#2a6fdb", flow: "#12805c", bar: "#e07b00", temp: "#c43d6b" };
-  var NAMES = { power: "Pump power", flow: "Flow", bar: "Est. pressure", temp: "Temperature" };
-  var UNITS = { power: "%", flow: "g/s", bar: "bar", temp: "°C" };
+  var KEYS = ["power", "flow", "bar", "temp", "heat"];  // a series without any values is left out
+  var COLORS = { power: "#2a6fdb", flow: "#12805c", bar: "#e07b00", temp: "#c43d6b", heat: "#7a5cc4" };
+  var NAMES = { power: "Pump power", flow: "Flow", bar: "Est. pressure", temp: "Temperature", heat: "Heater power" };
+  var UNITS = { power: "%", flow: "g/s", bar: "bar", temp: "°C", heat: "%" };
   var SRC = {
     "sensor/Pump power": "power", "sensor/Scale flow": "flow", "sensor/Estimated pressure": "bar",
-    "sensor/Boiler temperature": "temp",
+    "sensor/Boiler temperature": "temp", "sensor/Heater power": "heat",
   };
   function newLive(running, phase) {
-    return { running: running, t0: Date.now(), end: 0, st: null, power: [], flow: [], bar: [], temp: [], marks: [], phase: phase, has: running };
+    return { running: running, t0: Date.now(), end: 0, st: null, power: [], flow: [], bar: [], temp: [], heat: [], marks: [], phase: phase, has: running };
   }
   var live = newLive(false, "");
   var liveNode = null, liveTimer = null;
@@ -1089,6 +1107,7 @@
       liveNode.id = LIVE_ID;
       liveNode.className = BOX;
       liveNode.innerHTML = '<details class="live" open><summary>Live shot<span class="meta"></span></summary><div class="body"></div></details>';
+      hoverOn(liveNode);
     }
     return liveNode;
   }
@@ -1105,7 +1124,12 @@
       drawPick();
       layout();
     }
-    if (id === "text_sensor/Heater status" && typeof j.value === "string") { HEATER = j.value; layout(); }
+    if (id === "text_sensor/Heater status" && typeof j.value === "string") {
+      if (HEATER !== j.value) setTimeout(loadBoiler, 1500);  // the target may have changed
+      HEATER = j.value;
+      layout();
+    }
+    if (SRC[id] === "temp" || SRC[id] === "heat") boilerSample(SRC[id], num(j.value));
     if (id === "text_sensor/Recommendation" && typeof j.value === "string") { REC = j.value; layout(); }
     if (id === "select/Shot profile" || id === "text/Profile recipe" || id === "text/Profile name" || id === "number/Minimum pump power" ||
         id === "select/Pre-infusion handover" || id === "number/Handover time") soon();
@@ -1154,13 +1178,105 @@
       if (!t || t.none || live !== run || !run.running) return;
       KEYS.forEach(function (k) {
         var cut = run[k].length ? run[k][0][0] : nowS(), before = [];
-        (t[k] || []).forEach(function (v, i) { if (i * t.dt < cut) before.push([i * t.dt, num(v)]); });
+        (t[k] || []).forEach(function (v, i) {
+          var at = (i - (t.lead || 0)) * t.dt;
+          if (at >= 0 && at < cut) before.push([at, num(v)]);
+        });
         run[k] = before.concat(run[k]);
       });
       var marks = (t.marks || []).filter(function (m) { return m[0] < nowS(); }), last = marks[marks.length - 1];
       run.marks = marks.concat(run.marks.filter(function (m) { return !last || (m[0] > last[0] && m[1] !== last[1]); }));
       scheduleLive();
     }).catch(function () {});
+  }
+  // ---- The boiler's last 10 minutes, always shown ------------------------------------------
+  // Loaded from the device's memory (/boiler.bin, see components/boiler_log/boiler_ring.h) when the page opens
+  // and now and then, and kept up to date from the state events in between. Times are Date.now().
+  var BOILER_S = 600;
+  var boiler = null;  // {temp, heat, target: [[ms, value or null]]}, null = no probe or not loaded yet
+  function loadBoiler() {
+    if (document.hidden) return;
+    fetch("/boiler.bin").then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (buf) {
+      boiler = readBoiler(new DataView(buf), Date.now());
+      scheduleLive();
+    }).catch(function () {});
+  }
+  function readBoiler(v, now) {
+    var size = v.getUint16(0, true), head = v.getUint16(2, true), count = v.getUint16(4, true);
+    var out = { temp: [], target: [], heat: [] };
+    for (var ago = count - 1; ago >= 0; ago--) {
+      var i = (head + size - 1 - ago) % size, at = now - ago * 1000;
+      var t = v.getUint16(8 + 2 * i, true), g = v.getUint16(8 + 2 * (size + i), true), h = v.getUint8(8 + 4 * size + i);
+      out.temp.push([at, t === 0xFFFF ? null : t / 10]);
+      out.target.push([at, g === 0xFFFF ? null : g / 10]);
+      out.heat.push([at, h === 0xFF ? null : h]);
+    }
+    return out;
+  }
+  function boilerSample(k, v) {
+    if (!boiler) { if (k === "temp" && !boilerSample.asked) { boilerSample.asked = true; loadBoiler(); setInterval(loadBoiler, 20000); } return; }
+    var now = Date.now();
+    boiler[k].push([now, v]);
+    if (boiler[k][0][0] < now - BOILER_S * 1000) boiler[k].shift();
+    if (!document.hidden) scheduleLive();
+  }
+  function boilerHtml() {
+    if (!boiler || lastVal(boiler.temp) === null) return "";
+    var now = Date.now(), d = { key: "boiler", t0: -BOILER_S, minutes: true, th: 120, marks: [], power: [], flow: [], bar: [] };
+    ["temp", "heat", "target"].forEach(function (k) {
+      d[k] = boiler[k].map(function (p) { return [(p[0] - now) / 1000, p[1]]; }).filter(function (p) { return p[0] >= -BOILER_S; });
+    });
+    var goal = d.target.length ? d.target[d.target.length - 1][1] : null, heat = lastVal(d.heat);
+    return '<div class="note"><b>Boiler, last 10 minutes</b></div>' + chartSvg(d, 0) + '<div class="legend">' +
+      legendItem(COLORS.temp, NAMES.temp, fmt(lastVal(d.temp), 1) + " °C") +
+      (goal === null ? "" : legendItem("var(--mut)", "Target", fmt(goal, 1) + " °C")) +
+      (heat === null ? "" : legendItem(COLORS.heat, NAMES.heat, fmt(heat, 0) + " %")) + "</div>";
+  }
+
+  // ---- Values under the pointer, on every chart --------------------------------------------
+  var charts = {}, hover = null;  // by key: what chartSvg drew and its time axis
+  function hoverOn(node) {
+    function at(e) {
+      var svg = e.target.closest && e.target.closest("svg[data-key]");
+      if (!svg) return leave();
+      var box = svg.getBoundingClientRect();
+      if (hover && hover.key !== svg.getAttribute("data-key")) leave();
+      hover = hover || { key: svg.getAttribute("data-key"), node: node };
+      hover.px = (e.clientX - box.left) * 640 / box.width;
+      drawHover();
+    }
+    function leave() {
+      var g = hover && hover.node.querySelector('svg[data-key="' + hover.key + '"] .hov');
+      if (g) g.innerHTML = "";
+      if (g && hover.legend) hover.box.innerHTML = hover.legend;
+      hover = null;
+    }
+    node.addEventListener("pointermove", at);
+    node.addEventListener("pointerdown", at);
+    node.addEventListener("pointerleave", leave);
+  }
+  function drawHover() {
+    var c = hover && charts[hover.key], g = c && hover.node.querySelector('svg[data-key="' + hover.key + '"] .hov');
+    if (!g) return;
+    var px = Math.max(c.left, Math.min(hover.px, c.right)), t = c.a + (px - c.left) * (c.b - c.a) / (c.right - c.left);
+    var parts = [c.d.minutes ? fmt(-t / 60, 1) + " min ago" : fmt(t, 1) + " s"];
+    ["temp", "target", "heat", "power", "flow", "bar"].forEach(function (k) {
+      var best = null;
+      (c.d[k] || []).forEach(function (p) { if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; });
+      if (!best || best[1] === null || (k !== "target" && Math.abs(best[0] - t) > 5)) return;
+      var name = { target: "target ", heat: "heater ", power: "pump ", bar: "~" }[k] || "";
+      parts.push(name + fmt(best[1], k === "heat" || k === "power" ? 0 : 1) + " " + (UNITS[k] || "°C"));
+    });
+    g.innerHTML = '<line x1="' + px + '" x2="' + px + '" y1="' + c.top + '" y2="' + c.bottom + '" style="stroke:var(--mut)"/>';
+    var svg = g.parentNode, text = parts.join(" · ");
+    if (svg.getBoundingClientRect().width > 500) {
+      g.innerHTML += '<text x="' + (c.left + 4) + '" y="9">' + text + "</text>";
+      return;
+    }
+    // On a phone the chart's own text is too small: the values take the legend's place.
+    var box = svg.nextElementSibling;
+    if (hover.box !== box) { hover.box = box; hover.legend = box.innerHTML; }
+    box.textContent = text;
   }
   function scheduleLive() {
     if (liveTimer) return;
@@ -1171,31 +1287,37 @@
     return null;
   }
   function liveSvg() {
+    live.key = "live";
     return chartSvg(live, live.running ? nowS() : (live.end ? live.end + 3 : nowS()));
   }
   // d: {power, flow, bar, temp: [[s, value or null]], marks: [[s, phase name]]}. tNow: where held lines end.
-  // Temperature gets a panel of its own under the others, on the same time axis.
+  // Temperature and heater power get panels of their own under the others, on the same time axis. Optional:
+  // key (for the values under the pointer), t0 (start of the axis, < 0 = before the shot), minutes (the axis is
+  // "minutes ago"), th (height of the temperature panel), target (dashed), end (of the shot).
   function chartSvg(d, tNow) {
     var has = {}, W = 640, L = 34, R = 62, T = 18, B = 22;
     KEYS.forEach(function (k) { has[k] = lastVal(d[k]) !== null; });
-    var main = has.power || has.flow || has.bar || !has.temp, TH = 80;
+    var main = has.power || has.flow || has.bar || !has.temp, TH = d.th || 80, HH = 34;
     var bottom = main ? 208 : 0;                       // of the upper panel
     var T2 = bottom + 24, B2 = has.temp ? T2 + TH : bottom;  // the temperature panel
-    var H = B2 + B;
-    var tEnd = Math.max(30, Math.ceil(tNow / 10) * 10);
-    var x = function (t) { return L + (W - L - R) * Math.max(0, Math.min(t, tEnd)) / tEnd; };
+    var H1 = B2 + 14, H2 = has.heat ? H1 + HH : B2;          // the heater panel
+    var H = H2 + B;
+    var t0 = d.t0 || 0, tEnd = d.minutes ? 0 : Math.max(30, Math.ceil(tNow / 10) * 10);
+    var x = function (t) { return L + (W - L - R) * (Math.max(t0, Math.min(t, tEnd)) - t0) / (tEnd - t0); };
     var yr = function (v, max) { return T + (bottom - T) * (1 - Math.max(0, Math.min(v, max)) / max); };
     var MAXB = 16, MAXF = 4;
     function axis(ax, ay, k, text, left) {
       if (has[k]) o += '<text x="' + ax + '" y="' + ay + '"' + (left ? ' text-anchor="end"' : "") + ' style="fill:' + COLORS[k] + '">' + text + "</text>";
     }
-    var o = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Live shot chart">';
+    var o = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + (d.minutes ? "Boiler temperature chart" : "Shot chart") + '"' +
+      (d.key ? ' data-key="' + d.key + '"' : "") + ">";
+    if (d.key) charts[d.key] = { d: d, a: t0, b: tEnd, left: L, right: W - R, top: main ? T : T2, bottom: H2 };
     // Machine pre-infusion: shaded until the first step after it.
     for (var i = 0; i < d.marks.length; i++) {
       if (d.marks[i][1] !== "Machine pre-infusion") continue;
       var nx = d.marks[i + 1] ? d.marks[i + 1][0] : tNow;
       o += '<rect x="' + x(d.marks[i][0]) + '" y="' + T + '" width="' + Math.max(0, x(nx) - x(d.marks[i][0])) +
-        '" height="' + (B2 - T) + '" style="fill:var(--pi)"/>';
+        '" height="' + (H2 - T) + '" style="fill:var(--pi)"/>';
     }
     // Grid: 5 lines shared by the scales.
     for (var k = 0; main && k <= 4; k++) {
@@ -1211,7 +1333,7 @@
       axis(W - R + 30, T - 9, "flow", "g/s");
     }
     if (has.temp) {  // whole 5 degree steps around the readings, at least 10 degrees
-      var temps = d.temp.map(function (p) { return p[1]; }).filter(function (v) { return v !== null; });
+      var temps = d.temp.concat(d.target || []).map(function (p) { return p[1]; }).filter(function (v) { return v !== null; });
       var hi = Math.ceil(Math.max.apply(null, temps) / 5) * 5, lo = Math.min(hi - 10, Math.floor(Math.min.apply(null, temps) / 5) * 5);
       var yt = function (v) { return T2 + TH * (hi - v) / (hi - lo); };
       [hi, (hi + lo) / 2, lo].forEach(function (v) {
@@ -1220,19 +1342,30 @@
       });
       axis(W - R + 4, T2 - 8, "temp", "°C");
     }
-    var step = tEnd > 60 ? 20 : 10;
-    for (var s = 0; s <= tEnd; s += step)
-      o += '<text x="' + x(s) + '" y="' + (H - 6) + '" text-anchor="middle">' + s + (s === 0 ? "" : " s") + "</text>";
+    if (has.heat) {
+      [H1, H2].forEach(function (y, n) {
+        o += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" style="stroke:var(--line)"/>';
+        axis(W - R + 4, y + 3, "heat", n ? "0" : "100 %");
+      });
+    }
+    var step = d.minutes ? 120 : tEnd - t0 > 60 ? 20 : 10;
+    for (var s = Math.ceil(t0 / step) * step; s <= tEnd; s += step)
+      o += '<text x="' + x(s) + '" y="' + (H - 6) + '" text-anchor="middle">' +
+        (d.minutes ? (s === 0 ? "now" : s / 60 + " min") : s + (s === 0 ? "" : " s")) + "</text>";
+    if (t0 < 0 && !d.minutes) [[0, "start"], [d.end, "end"]].forEach(function (m) {
+      o += '<line x1="' + x(m[0]) + '" x2="' + x(m[0]) + '" y1="' + (main ? T : T2) + '" y2="' + H2 + '" style="stroke:var(--mut);stroke-dasharray:2 3"/>' +
+        '<text x="' + (x(m[0]) + 3) + '" y="' + ((main ? T : T2) + 9) + '">' + m[1] + "</text>";
+    });
     // Step changes.
     // Step names and (history graphs) what ended the step before each line, under the time axis.
     var items = [];
     d.marks.forEach(function (m, n) {
       if (n > 0 && m[1] !== "Machine pre-infusion") items.push({ x: x(m[0]), name: m[1], why: d.why && d.why[n] });
     });
-    var labels = stepLabels(items, main ? T : T2, B2, H + 4, 5.2, 12);
+    var labels = stepLabels(items, main ? T : T2, H2, H + 4, 5.2, 12);
     o += labels.svg;
     // Series. Power holds its value until the next change; flow and pressure join their samples.
-    function line(pts, ys, color, hold) {
+    function line(pts, ys, color, hold, dash) {
       var d = "", pen = false, prev = null;
       pts.forEach(function (p) {
         if (p[1] === null) { if (hold && pen) d += "L" + x(p[0]) + "," + ys(prev); pen = false; return; }
@@ -1242,14 +1375,16 @@
         prev = p[1];
       });
       if (hold && pen) d += "L" + x(tNow) + "," + ys(prev);
-      return d ? '<path d="' + d + '" style="fill:none;stroke:' + color + ';stroke-width:2;stroke-linejoin:round"/>' : "";
+      return d ? '<path d="' + d + '" style="fill:none;stroke:' + color + ';stroke-width:' + (dash ? "1.5;stroke-dasharray:5 4" : 2) + ';stroke-linejoin:round"/>' : "";
     }
     o += line(d.power, function (v) { return yr(v, 100); }, COLORS.power, true);
     o += line(d.flow, function (v) { return yr(v, MAXF); }, COLORS.flow, false);
     o += line(d.bar, function (v) { return yr(v, MAXB); }, COLORS.bar, false);
+    if (has.temp && d.target) o += line(d.target, yt, "var(--mut)", false, true);
     if (has.temp) o += line(d.temp, yt, COLORS.temp, false);
+    if (has.heat) o += line(d.heat, function (v) { return H2 - HH * v / 100; }, COLORS.heat, true);
     if (items.length) o = o.replace('viewBox="0 0 ' + W + " " + H + '"', 'viewBox="0 0 ' + W + " " + (labels.bottom + 4) + '"');
-    return o + "</svg>";
+    return o + '<g class="hov"></g></svg>';
   }
   function legendItem(c, label, v) {
     return '<span><span class="sw" style="background:' + c + '"></span>' + label + (v ? " <b>" + v + "</b>" : "") + "</span>";
@@ -1258,7 +1393,8 @@
     var el = liveEl(), body = el.querySelector(".body"), meta = el.querySelector(".meta");
     if (!live.has) {
       meta.textContent = "waiting for a shot";
-      body.innerHTML = "";
+      body.innerHTML = boilerHtml();
+      drawHover();
       return;
     }
     meta.textContent = live.running ? "running · " + fmt(nowS(), 0) + " s" : "last shot · " + fmt(live.end, 1) + " s";
@@ -1267,7 +1403,8 @@
       return v === null ? "" : legendItem(COLORS[k], NAMES[k], (about || "") + fmt(v, d) + " " + UNITS[k]);
     };
     body.innerHTML = liveSvg() + '<div class="legend">' +
-      item("power", 0) + item("flow", 1) + item("bar", 1, "~") + item("temp", 1) + "</div>";
+      item("power", 0) + item("flow", 1) + item("bar", 1, "~") + item("temp", 1) + item("heat", 0) + "</div>" + boilerHtml();
+    drawHover();
   }
   function listenLive() {
     if (!window.source) { setTimeout(listenLive, 500); return; }

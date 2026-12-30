@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <esp_heap_caps.h>
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
@@ -21,9 +22,21 @@ static const uint8_t BLOCK = 20;           // records per flash block (a save re
 static const uint8_t BLOCKS = SHOT_LOG_SIZE / BLOCK;
 static const uint16_t NONE16 = 0xFFFF;
 static const uint8_t NONE8 = 0xFF;
-static const uint16_t TRACE_MAX = 200;   // trace samples per shot, every TRACE_DS
+// Trace samples per shot, every TRACE_DS. With a boiler probe: 15 s before the shot, and 130 s for it and 30 s
+// of recovery. The sizes are part of the stored layout: a build without a probe keeps its shots only if they
+// don't change.
+#ifdef USE_SHOT_LOG_TEMPERATURE
+static const uint16_t TRACE_MAX = 290;
+static const uint32_t RECOVERY_MS = 30000;
+static const uint8_t TRACE_SERIES = 5;
+#else
+static const uint16_t TRACE_MAX = 200;
+static const uint32_t RECOVERY_MS = 0;
+static const uint8_t TRACE_SERIES = 3;
+#endif
+static const uint32_t FINAL_WEIGHT_MS = 20000;  // a shot is written this long after its end at the latest
+static const int16_t NONE_S16 = INT16_MIN;
 static const uint32_t LIVE_N = 0xFFFFFFFFu;  // /shot_trace.json?n=live: the shot running now
-static const size_t TRACE_JSON_RESERVE = 400 + 4 * 6 * TRACE_MAX;  // /shot_trace.json at its longest
 static const uint8_t TRACE_DS = 5;       // 0.5 s per sample, so 100 s per shot
 static const uint8_t TRACE_MARKS = 10;   // phase changes kept per shot
 
@@ -66,6 +79,10 @@ struct ShotTrace {
   char mark_names[120];            // '|'-separated
 #ifdef USE_SHOT_LOG_TEMPERATURE     // last, so builds without it keep reading their stored shots
   uint16_t temp[TRACE_MAX];        // 0.1 C as displayed, NONE16 = none
+  uint8_t heat[TRACE_MAX];         // heater power, %
+  uint16_t lead;                   // samples from before the shot
+  int16_t target, offset;          // 0.1 C, NONE_S16 = none
+  int16_t shot_heating;            // %
 #endif
 };
 
@@ -98,10 +115,16 @@ class ShotLog : public AsyncWebHandler, public Component {
   }
   float get_setup_priority() const override { return setup_priority::WIFI - 1.0f; }
 
+  void on_safe_shutdown() override { this->store_(); }  // a restart or an update
+
   // Flash is only touched from the main loop: a web request for a trace waits for this.
   void loop() override {
     if (this->clear_req_.exchange(false))
       this->clear();
+    if (this->unsaved_ && millis() - this->recorded_at_ >= std::max(RECOVERY_MS, FINAL_WEIGHT_MS)) {
+      this->store_();
+      global_preferences->sync();  // nothing is running: write it now rather than at the next flash_write_interval
+    }
     const uint32_t want = this->want_n_.load();
     if (want == 0 || this->ready_.load())
       return;
@@ -129,14 +152,34 @@ class ShotLog : public AsyncWebHandler, public Component {
   /// Trace recording: begin at the button press, sample every 0.5 s, mark each phase change.
   /// record() stores it with the shot.
   void trace_begin() {
+    this->store_();
     memset(&this->tr_, 0, sizeof(this->tr_));
     this->stages_.clear();
     this->stage_.clear();
     this->tr_start_ = millis();
     this->tracing_ = true;
   }
-  void trace_sample(float power, float flow, float bar, float temp) {
-    if (!this->tracing_ || this->tr_.n >= TRACE_MAX)
+  /// One second of the boiler from before the shot, oldest first, right after trace_begin().
+  void trace_lead(float temp, float heat) {
+#ifdef USE_SHOT_LOG_TEMPERATURE
+    for (int k = 0; k < 1000 / (TRACE_DS * 100); k++)
+      this->trace_sample(NAN, NAN, NAN, temp, heat);
+    this->tr_.lead = this->tr_.n;
+#endif
+  }
+  /// The settings the shot was made with, NAN = none. Before record().
+  void trace_settings(float target, float offset, float shot_heating) {
+#ifdef USE_SHOT_LOG_TEMPERATURE
+    auto enc = [](float v, float scale) { return std::isnan(v) ? NONE_S16 : (int16_t) lroundf(v * scale); };
+    this->tr_.target = enc(target, 10);
+    this->tr_.offset = enc(offset, 10);
+    this->tr_.shot_heating = enc(shot_heating, 1);
+#endif
+  }
+  /// After record(): the graph goes on for RECOVERY_MS.
+  bool recovering() const { return this->unsaved_ && millis() - this->recorded_at_ < RECOVERY_MS; }
+  void trace_sample(float power, float flow, float bar, float temp, float heat) {
+    if (!(this->tracing_ || this->recovering()) || this->tr_.n >= TRACE_MAX)
       return;
     const uint16_t i = this->tr_.n++;
     this->tr_.power[i] = enc_(power, 1.0f);
@@ -144,6 +187,7 @@ class ShotLog : public AsyncWebHandler, public Component {
     this->tr_.bar[i] = enc_(bar, 10.0f);
 #ifdef USE_SHOT_LOG_TEMPERATURE
     this->tr_.temp[i] = std::isnan(temp) ? NONE16 : to16_(temp * 10.0f);
+    this->tr_.heat[i] = enc_(heat, 1.0f);
 #endif
   }
   void trace_mark(const char *name) {
@@ -206,13 +250,13 @@ class ShotLog : public AsyncWebHandler, public Component {
     this->hdr_.head = (this->hdr_.head + 1) % SHOT_LOG_SIZE;
     if (this->hdr_.count < SHOT_LOG_SIZE)
       this->hdr_.count++;
-    this->save_block_(slot / BLOCK);
-    this->hpref_.save(&this->hdr_);
-    if (this->tracing_) {
-      this->tracing_ = false;
-      this->tr_.number = s.number;
-      this->trace_pref_(slot).save(&this->tr_);
-    }
+    this->tracing_ = false;
+    this->tr_.number = s.number;
+    this->slot_ = slot;
+    this->recorded_at_ = millis();
+    this->unsaved_ = true;
+    if (RECOVERY_MS == 0 && std::isnan(grams))
+      this->store_();  // no recovery and no final weight to wait for
     ESP_LOGI(SL_TAG, "Shot #%u logged: %s, %.1f s", (unsigned) s.number, s.profile, duration_s);
   }
 
@@ -225,7 +269,10 @@ class ShotLog : public AsyncWebHandler, public Component {
     if (s.number != number)
       return;
     s.grams_dg = to16_(grams * 10.0f);
-    this->save_block_(slot / BLOCK);
+    if (!this->unsaved_)
+      this->save_block_(slot / BLOCK);
+    else if (RECOVERY_MS == 0)
+      this->store_();
     ESP_LOGI(SL_TAG, "Shot #%u output: %.1f g in the cup (%.1f g at stop)", (unsigned) number, grams,
              s.stop_dg == NONE16 ? NAN : s.stop_dg / 10.0f);
   }
@@ -234,6 +281,7 @@ class ShotLog : public AsyncWebHandler, public Component {
   /// Only the header is written (count 0): the blocks' old records are never read again and are
   /// overwritten by new shots. Writing all blocks at once ran the heap out (each save queues a copy).
   void clear() {
+    this->unsaved_ = false;
     memset(&this->hdr_, 0, sizeof(this->hdr_));
     memset(this->r_, 0, sizeof(this->r_));
     this->hpref_.save(&this->hdr_);
@@ -274,6 +322,15 @@ class ShotLog : public AsyncWebHandler, public Component {
   }
 
  protected:
+  // The newest shot is written to flash once, when it is complete.
+  void store_() {
+    if (!this->unsaved_)
+      return;
+    this->unsaved_ = false;
+    this->save_block_(this->slot_ / BLOCK);
+    this->hpref_.save(&this->hdr_);
+    this->trace_pref_(this->slot_).save(&this->tr_);
+  }
   void save_block_(uint8_t b) { this->bpref_[b].save(reinterpret_cast<ShotLogBlock *>(&this->r_[b * BLOCK])); }
 
   // "name:grams" for the stage that just ended, if the scale gave both weights.
@@ -298,8 +355,10 @@ class ShotLog : public AsyncWebHandler, public Component {
     const float x = v * scale;
     return x <= 0 ? 0 : x >= 254.0f ? 254 : (uint8_t) lroundf(x);
   }
-  // ,"key":[...] with `none` as null. Values are stored multiplied by `scale`.
+  // ,"key":[...] with `none` as null, or nothing if all are. Values are stored multiplied by `scale`.
   template<typename T> static void arr_(std::string &o, const char *key, const T *a, uint16_t n, T none, float scale, int dec) {
+    if (std::all_of(a, a + n, [none](T v) { return v == none; }))
+      return;
     o += ",\"";
     o += key;
     o += "\":[";
@@ -314,6 +373,13 @@ class ShotLog : public AsyncWebHandler, public Component {
     char buf[12];
     snprintf(buf, sizeof(buf), "%.*f", dec, v / scale);
     o += v == none ? "null" : buf;
+  }
+  // ,"key":value, or nothing without one.
+  static void setting_(std::string &o, const char *key, int16_t v, float scale) {
+    char buf[40];
+    snprintf(buf, sizeof(buf), ",\"%s\":%.1f", key, v / scale);
+    if (v != NONE_S16)
+      o += buf;
   }
   // "key":value, or null, and a comma.
   static void field_(std::string &o, const char *key, uint16_t v, uint16_t none, float scale, int dec) {
@@ -337,8 +403,16 @@ class ShotLog : public AsyncWebHandler, public Component {
     this->want_n_.store(n);
     for (int i = 0; i < 200 && !this->ready_.load(); i++)
       delay(10);
+    // One allocation: growing the string needs a free block twice its size. Failing to get it would restart the ESP32.
+    const size_t size = 500 + TRACE_SERIES * 6 * this->served_.n;
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < size + 2048) {
+      this->ready_.store(false);
+      this->want_n_.store(0);
+      request->send(503, "application/json", "{\"error\":\"not enough memory\"}");
+      return;
+    }
     std::string o;
-    o.reserve(TRACE_JSON_RESERVE);  // one allocation: growing the string needs a free block twice its size
+    o.reserve(size);
     o += "{\"n\":" + std::to_string(n);
     if (!this->ready_.load() || this->served_.number != n) {
       o += ",\"none\":true}";
@@ -350,6 +424,14 @@ class ShotLog : public AsyncWebHandler, public Component {
       arr_(o, "bar", t.bar, t.n, NONE8, 10.0f, 1);
 #ifdef USE_SHOT_LOG_TEMPERATURE
       arr_(o, "temp", t.temp, t.n, NONE16, 10.0f, 1);
+      arr_(o, "heat", t.heat, t.n, NONE8, 1.0f, 0);
+      char info[96];
+      snprintf(info, sizeof(info), ",\"lead\":%u,\"more\":%s", t.lead,
+               this->recovering() && this->tr_.number == n ? "true" : "false");
+      o += info;
+      setting_(o, "target", t.target, 10);
+      setting_(o, "offset", t.offset, 10);
+      setting_(o, "shot_heating", t.shot_heating, 1);
 #endif
       o += ",\"marks\":[";
       const char *p = t.mark_names;
@@ -428,6 +510,9 @@ class ShotLog : public AsyncWebHandler, public Component {
   ShotTrace served_{};  // the one a web request asked for
   uint32_t tr_start_{0};
   bool tracing_{false};
+  bool unsaved_{false};  // the newest shot, in tr_ and r_[slot_], is not in flash yet
+  uint8_t slot_{0};
+  uint32_t recorded_at_{0};
   std::atomic<bool> clear_req_{false};
   std::atomic<uint32_t> want_n_{0};
   std::atomic<bool> ready_{false};

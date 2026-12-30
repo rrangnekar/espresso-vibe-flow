@@ -12,7 +12,7 @@ substitutions:
   web_server_port: "80"
   log_level: INFO
   sensor_interval_ms: "500"        # how often status sensors report (ms)
-  flash_write_interval: 5s         # how soon a changed setting is written to flash
+  flash_write_interval: 30s        # changed settings are written to flash together, this often (flash wears)
 
 esphome:
   name: ${device_name}

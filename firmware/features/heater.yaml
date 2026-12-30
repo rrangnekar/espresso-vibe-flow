@@ -89,10 +89,12 @@ interval:
           s.has_heater = true;
           s.heater_on = m != Mode::Off;
           s.brewing = m == Mode::Brew;
+          s.target = m == Mode::Brew ? id(brew_temperature).state : m == Mode::Steam ? id(steam_temperature).state : NAN;
+          s.heater_power = id(heater).duty() * 100;
+          s.shot_heating = id(shot_heating).state;
           s.fault = id(heater).fault() != Fault::None;
           if (heating_mode)
-            s.heater_label = str_sprintf("%s %.0f°", id(heater).modeName(),
-                                         m == Mode::Steam ? id(steam_temperature).state : id(brew_temperature).state);
+            s.heater_label = str_sprintf("%s %.0f°", id(heater).modeName(), s.target);
           else
             s.heater_label = m == Mode::Off ? "OFF" : "Tune";
           s.heater_state = m == Mode::Off || !id(heater).valid() ? "" : id(heater).ready() ? "Ready" :

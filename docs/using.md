@@ -21,7 +21,7 @@ This page covers flow profiling, with the Breville Bambino as the example. For t
 The web page (`http://breville-bambino.local`) shows, from top to bottom, Live shot, Shot,
 Shot history, Boiler, Scale, Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the
 machine, with the selected shot profile's name and its recommendation (or the heater status) under it. Home Assistant gets the same entities. Features that aren't in the build are left out. Every change
-is saved to flash within 5 s.
+is saved to flash within 30 s, so wait that long before unplugging the ESP32.
 
 | Group | Entities |
 |---|---|
@@ -66,6 +66,12 @@ A few that need explaining:
 press (see below for machines without a dimmer), with the machine's pre-infusion shaded and a dashed line at each step. It builds up while the
 page is open (a page opened mid-shot fills in the shot so far) and keeps the last shot until the
 next one starts.
+
+**Boiler, last 10 minutes** is in the same box when the machine has a boiler probe. It always runs, with or without
+a shot or a scale, and shows the temperature, the target (dashed) and heater power. The ESP32 keeps it in memory,
+so it's there when you open the page and starts again after a restart.
+
+Move the pointer over any graph, or tap it, for the values at that moment.
 
 **Shot history** keeps the last 20 shots. Each row shows the time, profile, duration, the machine's
 pre-infusion time, the weight at handover, the yield and the grams added in each stage (up to the last pump stroke).
