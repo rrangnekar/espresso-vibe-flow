@@ -1,7 +1,7 @@
 // Host test for the recipe parser, the step runner, the recommendation and the pump-curve pressure estimate:
 //   g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
 #include "../components/shot_profiles/profile_runner.h"
-#include "../components/psm_pump/pump_curve.h"
+#include "../pump_curve.h"
 #include "../components/shot_profiles/profile_recommend.h"
 #include <cmath>
 #include <cstdio>
@@ -162,7 +162,7 @@ int main() {
   // --- Pressure from flow (Ulka EP5FM curve) ---
   {
     const char *ep5 = "0:510,2:435,4:365,6:295,8:225,10:150,12:50,13.3:0";
-    using esphome::psm_pump::pressure_from_flow;
+    using evf::pressure_from_flow;
     CHECK(near(pressure_from_flow(ep5, 800), 0));     // above the curve
     CHECK(near(pressure_from_flow(ep5, 510), 0));
     CHECK(near(pressure_from_flow(ep5, 225), 8));
@@ -172,6 +172,9 @@ int main() {
     CHECK(near(pressure_from_flow(ep5, -5), 13.3f));  // below the curve
     CHECK(std::isnan(pressure_from_flow("", 100)));
     CHECK(std::isnan(pressure_from_flow("0:510,x", 100)));
+    evf::PressureEstimator any(ep5, 2, 30, 1), flowing(ep5, 2, 30, 1, 0.5f);
+    CHECK(near(any.update(3, 1, 0.2f, 5, 10), 12.99f) && std::isnan(flowing.update(3, 1, 0.2f, 5, 10)));
+    CHECK(near(flowing.update(3, 1, 1.9f, 5, 10), 10.72f));
   }
 
   // Recommendation: roast and ratio from a recipe's shape (same rules as the standalone recommender).

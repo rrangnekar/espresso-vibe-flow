@@ -1,0 +1,61 @@
+# =============================================================================
+# FEATURE: shots found by the scale, for machines without a pump dimmer. Needs scale.yaml. Lets
+# history.yaml keep the shots. With a dimmer use flow.yaml and shot-weight.yaml instead, not both.
+#
+# A shot starts at the first drips, or when the scale's own timer starts, and ends when the cup is lifted
+# or the coffee stops. With heater.yaml, only in Brew. Rinses aren't kept. No scale, no shots.
+#
+# The machine file must set: pump_curve ("" = no pressure estimate).
+# =============================================================================
+
+packages:
+  shot: !include shared/shot.yaml
+  pressure: !include shared/pressure.yaml
+
+substitutions:
+  shot_end_pause_s: "15"          # less than 1 g in this long: the shot is over
+  shot_min_g: "8"                 # smaller or shorter isn't kept
+  shot_min_s: "8"
+  shot_max_flow: "3.0"            # g/s on average: more is a rinse
+  pressure_min_flow: "0.5"        # below this the pump may be off
+
+esphome:
+  includes:
+    - scale_shot.h
+
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          using evf::ScaleShot;
+          static ScaleShot shot({${shot_end_pause_s}, ${shot_min_g}, ${shot_min_s}, ${shot_max_flow}});
+          const uint32_t now = millis();
+          auto &s = evf::state;
+          s.flow = id(scale).flow();
+          const auto event = shot.update(id(scale).weight(), id(scale).timer(), !s.has_heater || s.brewing, now);
+          if (event == ScaleShot::STARTED) {
+            ESP_LOGI("shot", "Shot started");
+            s.recording = true;
+            s.last_shot = {};
+            s.last_shot.profile = s.has_heater ? s.heater_label : std::string("Shot");
+            id(shot_started).execute();
+            id(shot_running).publish_state(true);
+          } else if (event != ScaleShot::NONE) {
+            s.recording = false;
+            s.last_shot.seconds = shot.seconds(now);
+            s.last_shot.grams = shot.grams();
+            ESP_LOGI("shot", "Shot ended: %.1f g in %.1f s%s", shot.grams(), shot.seconds(now),
+                     event == ScaleShot::DROPPED ? " (not kept)" : "");
+            id(shot_time).publish_state(shot.seconds(now));
+            id(shot_running).publish_state(false);
+            id(shot_ending).execute(event == ScaleShot::DROPPED);
+            id(shot_ended).execute(event == ScaleShot::DROPPED);
+          }
+          s.grams = shot.active() ? shot.grams() : NAN;
+          s.pump_seconds = shot.active() ? shot.seconds(now) : NAN;  // at full power: there is no dimmer
+
+sensor:
+  - id: !extend shot_time
+    lambda: |-
+      if (!evf::state.recording) return {};
+      return evf::state.pump_seconds;

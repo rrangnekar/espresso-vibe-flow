@@ -31,8 +31,18 @@ substitutions:
 packages:
   machine: !include machines/breville-bambino.yaml
   core: !include core.yaml
+  # Pump
   flow: !include features/flow.yaml
-  scale: !include features/scale.yaml        # leave out without a scale, with the next line
+  # Scale
+  scale: !include features/scale.yaml        # leave out without a scale, with the next feature
   shot_weight: !include features/shot-weight.yaml
+  # scale_shots: !include features/scale-shots.yaml     # without a dimmer, instead of shot_weight
+  # History
   history: !include features/history.yaml    # leave out to save memory
+  # Boiler
+  # temperature: !include features/temperature.yaml   # the machine has its own control
+  # heater: !include features/heater.yaml
+  # mode_switch: !include features/mode-switch.yaml
+  # Display
+  # oled: !include features/oled.yaml
   # Bench test without mains: build bench.yaml instead (a separate bench device).

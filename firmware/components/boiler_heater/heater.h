@@ -25,6 +25,7 @@ struct BoilerConfig {
   float heat_lag = 30;                    // s until the sensor sees most of the heat
   float heat_loss = 0.0007f;              // share of the difference to room temperature lost per second
   float steam_ready_below = 20;           // steam is usable this far below its target
+  float watts = 1100;                     // for shot heating
 };
 
 constexpr float TUNE_START_LIMIT = 50, TUNE_TRIP = 125;
@@ -43,7 +44,16 @@ constexpr uint32_t STUCK_GRACE = 45 * SECOND;    // off this long, then...
 constexpr float STUCK_RISE = 8;                  // ...a rise like this means the SSR failed on
 
 constexpr float ROOM = 22;
-constexpr float FALLING_SHARE = 0.3f;  // share of the heat still on its way to count on while water or steam cools the boiler
+// Share of the heat still on its way to count on while water or steam cools the boiler.
+constexpr float FALLING_SHARE = 0.3f;
+
+// ---- Shot heating: replaces the heat that a shot's cold water takes ----
+constexpr float WATER_IN = 23;         // C
+constexpr float WATER_HEAT = 4.18f;    // J per g per C
+constexpr float PUCK_WATER = 15;       // g the puck holds back before the first drips
+constexpr float FIRST_DRIPS = 0.5f;    // g in the cup
+constexpr float SHOT_HEAT_MAX = 0.5f;  // most power it asks for
+constexpr float SHOT_HEAT_TIME = 8;    // s to replace what is owed
 
 // ---- Control ----
 constexpr float STEAM_AIM = 5, STEAM_BAND = 3;  // on/off heating: switch off this far above target; gap before on again
@@ -60,6 +70,11 @@ class Heater {
   void targets(float brew, float steam) { brewTarget_ = brew; steamTarget_ = steam; }
   // Brew heats on/off whenever it is more than this far below target.
   void fastBelow(float c) { if (std::isfinite(c)) fastBelow_ = std::max(c, BREW_NEAR + 1); }
+  // share: how much of the shot's heat to replace, 0 = off. brew: water temperature, without the offset.
+  void shotHeating(float share, float brew) {
+    shotShare_ = std::isfinite(share) ? std::min(std::max(share, 0.0f), 1.5f) : 0;
+    shotRise_ = std::isfinite(brew) ? std::max(0.0f, brew - WATER_IN) : 0;
+  }
   void gains(const Gains &g) {
     if (g == gains_) return;
     gains_ = g;
@@ -101,6 +116,17 @@ class Heater {
     checkStuck(now);
   }
 
+  // Coffee in the cup so far in this shot, a few times a second. NAN = no shot running, or no scale.
+  // Every gram means as much cold water has gone into the boiler. Counts from Ready on.
+  void coffee(float grams) {
+    if (std::isnan(grams) || mode_ != Mode::Brew) { cup_ = NAN; owed_ = 0; return; }
+    float water = 0;
+    if (!std::isnan(cup_)) water = std::max(0.0f, grams - cup_);
+    else if (ready_ && grams >= FIRST_DRIPS) { water = PUCK_WATER; cup_ = grams; }
+    cup_ = std::max(cup_, grams);  // stays NAN until the first drips
+    owed_ += water * WATER_HEAT * shotRise_ * shotShare_ * cfg_.heat_rate / cfg_.watts;
+  }
+
   // Call often (every 50 ms). Returns whether the SSR should be on right now.
   bool tick(uint32_t now) {
     if (seen_ && now - lastGood_ >= SENSOR_TIMEOUT) {
@@ -128,9 +154,14 @@ class Heater {
   Fault fault() const { return fault_; }
   bool valid() const { return valid_; }
   bool ready() const { return ready_; }
-  bool cooling() const { return (mode_ == Mode::Brew || mode_ == Mode::Steam) && raw_ > target() + (mode_ == Mode::Steam ? 2 * STEAM_AIM : 1.5f); }
+  bool cooling() const {
+    if (mode_ != Mode::Brew && mode_ != Mode::Steam) return false;
+    return raw_ > target() + (mode_ == Mode::Steam ? 2 * STEAM_AIM : 1.5f);
+  }
   float duty() const { return duty_; }  // 0..1
-  float target() const { return mode_ == Mode::Steam ? std::min(steamTarget_, cfg_.steam_max) : std::min(brewTarget_, cfg_.brew_max); }
+  float target() const {
+    return mode_ == Mode::Steam ? std::min(steamTarget_, cfg_.steam_max) : std::min(brewTarget_, cfg_.brew_max);
+  }
   const char *note() const { return note_; }  // result or refusal to show until the next selection
   const char *modeName() const {
     switch (mode_) {
@@ -158,7 +189,7 @@ class Heater {
  private:
   void stop() {
     mode_ = Mode::Off;
-    duty_ = cycleDuty_ = 0;
+    duty_ = cycleDuty_ = owed_ = 0;
     pid_.restart();
     ready_ = wasReady_ = nearTarget_ = rising_ = warmingUp_ = fullPower_ = false;
   }
@@ -186,8 +217,12 @@ class Heater {
   void trackHeat(uint32_t now) {
     const float dt = std::min((now - lastTick_) / 1000.0f, 1.0f);
     lastTick_ = now;
+    // During a shot, all heat above what holds the temperature counts, whoever asked for it.
+    if (!std::isnan(cup_) && shotShare_ > 0) owed_ = std::max(0.0f, owed_ - cfg_.heat_rate * ((on_ ? 1 : 0) - holding()) * dt);
     coming_ += (cfg_.heat_rate * (on_ ? 1 : 0) - coming_ / cfg_.heat_lag) * dt;
   }
+  // Power that just replaces the heat lost at the target.
+  float holding() const { return cfg_.heat_loss * std::max(0.0f, target() - ROOM) / cfg_.heat_rate; }
   float heading() const { return raw_ + coming_ * (trend_ < -0.05f ? FALLING_SHARE : 1); }
 
   // A partly empty boiler heats faster than a full one, so also go by how fast it is rising now.
@@ -213,11 +248,14 @@ class Heater {
     else if (warmingUp_ && !fullPower_ && coming_ < BREW_NEAR && brewHeading() > target() - fastBelow_) warmingUp_ = false;
     if (error < BREW_NEAR) warmingUp_ = fullPower_ = false;
     if (warmingUp_) { onOff(brewHeading(), target(), BREW_BAND); return; }
-    // Power that just replaces the heat lost at the target. Fades out above it.
-    const float hold = cfg_.heat_loss * std::max(0.0f, target() - ROOM) / cfg_.heat_rate;
-    const float fade = std::min(1.0f, std::max(0.0f, 1 + error / 2));
-    const float out = pid_.update(target(), raw_, hold * fade * Pid::OUT_MAX, now);
+    const float fade = std::min(1.0f, std::max(0.0f, 1 + error / 2));  // fades out above the target
+    const float out = pid_.update(target(), raw_, holding() * fade * Pid::OUT_MAX, now);
     duty_ = std::isfinite(out) ? out / Pid::OUT_MAX : 0;
+    // The larger of the two, not the sum: PID sees the same drop, only later.
+    if (owed_ > 0) {
+      const float replace = holding() + owed_ / (cfg_.heat_rate * SHOT_HEAT_TIME);
+      duty_ = std::max(duty_, std::min(SHOT_HEAT_MAX, replace * fade));
+    }
   }
   // Like a thermostat, but judging by where the temperature is heading, because the reading runs late.
   void onOff(float heading, float offAt, float band) {
@@ -291,6 +329,9 @@ class Heater {
   // Control
   Pid pid_;
   StepTuner tuner_;
+  float shotShare_ = 0, shotRise_ = 0;
+  float cup_ = NAN;  // most coffee seen in this shot, g
+  float owed_ = 0;   // C the boiler still has to be warmed by to make up for its water
   bool warmingUp_ = false, fullPower_ = false, on_ = false;
   float duty_ = 0, cycleDuty_ = 0, coming_ = 0;
   uint32_t cycleStart_ = 0, lastTick_ = 0;

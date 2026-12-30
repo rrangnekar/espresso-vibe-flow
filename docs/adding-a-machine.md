@@ -10,6 +10,8 @@ need the values for the features you use:
   dimmer in series. Follow the steps below.
 - **Temperature control** needs a boiler with thermostats that an SSR can replace. See
   [Setting up a machine](temperature-control.md#setting-up-a-machine).
+- **Shot history without a dimmer** needs only a scale (`scale-shots.yaml`), and the
+  [pump curve](#5-pump-curve-optional) for estimated pressure.
 
 ## 1. Create the files
 Copy the two templates as in

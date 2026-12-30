@@ -1,13 +1,14 @@
 // EspressoVibeFlow: the web page's title and layout on every build (web_server v3, `js_include`),
-// and with features/flow.yaml, extra boxes:
-//  - Live shot: pump power, scale flow and estimated pressure against shot time, drawn from the
-//    page's own event stream (no extra requests). Placed at the top, above the "Shot" section.
-//  - Shot history: the last 20 shots (/shots.json; shot_log component). Placed right after the
+// the same on every machine. Extra boxes, with the feature they need:
+//  - Live shot (history.yaml): pump power, scale flow, estimated pressure and temperature against shot
+//    time, whichever the build measures, drawn from the page's own event stream (no extra requests).
+//    Placed at the top, above the "Shot" section.
+//  - Shot history (history.yaml): the last 20 shots (/shots.json; shot_log component). Placed right after the
 //    "Shot" section inside ESPHome's entity table (its shadow DOM). Falls back to the end of the
 //    page if that structure ever changes.
-//  - Under Profile recipe (Profile section): the selected profile's graph and step table
+//  - Under Profile recipe (flow.yaml, Profile section): the selected profile's graph and step table
 //    (pump power vs time from the button press; /profiles.json + a few entity states)
-//  - Recipe syntax (end of the page): how recipes are written
+//  - Recipe syntax (flow.yaml, end of the page): how recipes are written
 (function () {
   "use strict";
   // ---- converter start: Decent / GaggiMate profile -> recipe (also loaded by tests/convert_test.js) ----
@@ -262,7 +263,8 @@
   var FLUSH = "";   // a pending Flush goes back to this profile after the next shot (/profiles.json)
   var HISTORY = false;  // the build has features/history.yaml (/profiles.json): show the chart and history boxes
   var MACHINE = "Machine";  // espresso machine name, from the device's friendly name "<project> <machine>"
-  var FLOW = true;   // false when the page has no Shot section: a build without features/flow.yaml
+  var PROFILES = true;  // false without features/flow.yaml
+  var SHOTS = true;     // false when the build has neither profiles nor history: nothing to fetch
   var HEATER = "";   // Heater status, the subheading of a build without profiles
 
   // Same styles for both boxes: added to the page and to ESPHome's entity-table shadow root.
@@ -287,7 +289,6 @@
       b + " .ref{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0 2px}" +
       b + " .ref dt{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}" +
       b + " .ref dd{margin:0}" +
-      b + " .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:12px}" +
       b + " .card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}" +
       b + " .card.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}" +
       b + " .card h3{margin:0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}" +
@@ -709,6 +710,9 @@
         d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
     };
     var na = '<span class="mut">—</span>';
+    // Columns only a pump dimmer fills in are left out when no shot has them.
+    var some = function (k) { return !list.length || list.some(function (s) { return s[k] !== null && s[k] !== ""; }); };
+    var pi = some("pi"), stg = some("st"), cols = 5 + (pi ? 2 : 0) + (stg ? 1 : 0);
     var g = function (v) { return v === null || v === undefined ? na : fmt(v, 1) + " g"; };
     var stages = function (st) {
       if (!st) return na;
@@ -722,19 +726,20 @@
       var td = function (label, v, cls) { return '<td data-l="' + label + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + v + "</td>"; };
       return '<tr class="row' + (open ? " sel" : "") + '" data-n="' + s.n + '" title="Show this shot\'s graph">' +
         td("#", (open ? "▾ " : "▸ ") + s.n, "n") + td("When", fmtT(s.t)) + td("Profile", esc(s.p)) +
-        td("Time", fmt(s.d, 1) + " s", "n") + td("PI", s.pi === null ? na : fmt(s.pi, 1) + " s", "n") +
-        td("At PI end", g(s.gh), "n") + td("Yield", g(s.g), "n") +
-        td("Stages", stages(s.st), "stg wide") + "</tr>" +
-        (open ? '<tr class="trace"><td colspan="8"><div class="tbox">' + traceHtml(s) + "</div></td></tr>" : "");
+        td("Time", fmt(s.d, 1) + " s", "n") +
+        (pi ? td("PI", s.pi === null ? na : fmt(s.pi, 1) + " s", "n") + td("At PI end", g(s.gh), "n") : "") +
+        td("Yield", g(s.g), "n") + (stg ? td("Stages", stages(s.st), "stg wide") : "") + "</tr>" +
+        (open ? '<tr class="trace"><td colspan="' + cols + '"><div class="tbox">' + traceHtml(s) + "</div></td></tr>" : "");
     });
     var th = function (label, tip, n) { return "<th" + (n ? ' class="n"' : "") + ' title="' + tip + '">' + label + "</th>"; };
     return '<details class="shots"' + (shotsOpen ? " open" : "") + '><summary>Shot history<span class="meta">' +
       list.length + " of " + data.count + (data.total > data.count ? " · " + data.total + " total" : "") + "</span></summary>" +
-      (rows.length ? '<div class="hist"><table><tr>' + th("#", "Shot number", 1) + th("When", "Button press") +
-        th("Profile", "Profile at the button press") + th("Time", "Button press to last pump stroke", 1) +
-        th("PI", "Machine's own pre-infusion before the handover", 1) +
-        th("At PI end", "Cup weight at the handover", 1) + th("Yield", "Cup weight once the drips stop", 1) +
-        th("Stages", "Grams added in each stage, up to the last pump stroke") +
+      (rows.length ? '<div class="hist"><table><tr>' + th("#", "Shot number", 1) + th("When", "Start of the shot") +
+        th("Profile", "Profile, or mode and target temperature") +
+        th("Time", "Length of the shot", 1) +
+        (pi ? th("PI", "Machine's own pre-infusion before the handover", 1) + th("At PI end", "Cup weight at the handover", 1) : "") +
+        th("Yield", "Cup weight once the drips stop", 1) +
+        (stg ? th("Stages", "Grams added in each stage, up to the last pump stroke") : "") +
         "</tr>" + rows.join("") + "</table></div>" : '<p class="mut">No shots yet.</p>') +
       '<div class="foot"><span></span><span>' +
       (list.length < data.count ? '<button type="button" id="bp-more">Show more</button> ' : "") +
@@ -749,15 +754,17 @@
     if (!t || t === "loading") return '<div class="note">Loading the graph…</div>';
     if (t === "error") return '<div class="note">Couldn\'t load the graph.</div>';
     if (t.none) return '<div class="note">No graph available.</div>';
-    var d = { power: [], flow: [], bar: [], marks: t.marks || [] }, end = s.d + 1;
-    ["power", "flow", "bar"].forEach(function (k) {
+    var d = { marks: t.marks || [] }, end = s.d + 1;
+    KEYS.forEach(function (k) {
+      d[k] = [];
       (t[k] || []).forEach(function (v, i) { if (i * t.dt <= end) d[k].push([i * t.dt, v]); });
     });
     d.marks = d.marks.filter(function (m) { return m[0] <= end; });
     d.why = trigLabels(s.tr, d.marks);
-    return chartSvg(d, Math.min(end, (t.power || []).length * t.dt)) +
-      '<div class="legend">' + legendItem(COLORS.power, "Pump power (%)") + legendItem(COLORS.flow, "Flow (g/s)") +
-      legendItem(COLORS.bar, "Est. pressure (bar)") + "</div>" +
+    return chartSvg(d, Math.min(end, (t.flow || []).length * t.dt)) +
+      '<div class="legend">' + KEYS.filter(function (k) { return lastVal(d[k]) !== null; }).map(function (k) {
+        return legendItem(COLORS[k], NAMES[k] + " (" + UNITS[k] + ")");
+      }).join("") + "</div>" +
       '<div class="note">Shot #' + s.n + " · " + esc(s.p) + " · " + fmt(s.d, 1) + " s</div>";
   }
   // What ended each step, from the shot's trigger notes ("Soak +2.0g 6.1s, Peak max 8s, Hold skipped 5.4g"):
@@ -951,7 +958,8 @@
                   "sensor/Machine pre-infusion time"];
   var settings = {};
   function render(quick) {
-    if (busy || !FLOW) return;
+    if (busy || !SHOTS) return;
+    if (!PROFILES) return renderShots();
     busy = true;
     var r = [];
     var have = SETTINGS.every(function (k) { return k in settings; });
@@ -1005,13 +1013,29 @@
       if (HISTORY) drawShots();
       place();
     }).catch(function (e) {
-      var root = tableRoot(), heads = root ? [].slice.call(root.querySelectorAll(".tab-header")) : [];
-      if (heads.length && !heads.some(function (h) { return h.textContent.trim() === HISTORY_AFTER; })) {
-        FLOW = false;
+      if (missing(".entity-row", /^\s*Shot profile\b/)) {  // no features/flow.yaml
+        PROFILES = false;
         return entity(encodeURI("text_sensor/Heater status")).then(function (v) { if (v && !HEATER) HEATER = v; layout(); });
       }
       console.warn("profiles panel:", e);
-    }).then(function () { busy = false; });
+    }).then(function () { busy = false; if (!PROFILES) renderShots(); });
+  }
+  // True once ESPHome has listed the entities and none matches: the feature isn't in this build. (The device
+  // answers an unknown address with nothing at all, so a failed request doesn't tell.)
+  function missing(sel, name) {
+    var root = tableRoot();
+    if (!root || !root.querySelector(".entity-row")) return false;
+    return ![].some.call(root.querySelectorAll(sel), function (el) { return name.test(el.textContent); });
+  }
+  // Without profiles: just the history.
+  function renderShots() {
+    busy = true;
+    getJSON("/shots.json?offset=0&limit=20", 1).then(function (d) {
+      HISTORY = true;
+      lastShots = d;
+      drawShots();
+      place();
+    }).catch(function () { if (missing(".tab-header", /^\s*Shot\s*$/)) SHOTS = false; }).then(function () { busy = false; });
   }
 
   var soonT = 0;
@@ -1028,7 +1052,7 @@
     if (btn) btn.onclick = function () {
       if (!confirm("Clear the whole shot history?")) return;
       older = [];
-      fetch("/shots/clear", { method: "POST", headers: { "Content-Length": "0" } }).then(render);
+      fetch("/shots/clear", { method: "POST", headers: { "Content-Length": "0" } }).then(function () { render(); });
     };
     var rows = sh.querySelectorAll("tr.row");
     for (var i = 0; i < rows.length; i++)
@@ -1046,11 +1070,18 @@
   // ---- Live shot chart ---------------------------------------------------------------
   // Samples come from ESPHome's state events. Each series is a list of [seconds since the
   // button press, value or null]. A new shot clears the chart; the last shot stays until then.
-  var COLORS = { power: "#2a6fdb", flow: "#2e9d5b", bar: "#e07b00" };
+  var KEYS = ["power", "flow", "bar", "temp"];  // a series without any values is left out
+  var COLORS = { power: "#2a6fdb", flow: "#12805c", bar: "#e07b00", temp: "#c43d6b" };
+  var NAMES = { power: "Pump power", flow: "Flow", bar: "Est. pressure", temp: "Temperature" };
+  var UNITS = { power: "%", flow: "g/s", bar: "bar", temp: "°C" };
   var SRC = {
     "sensor/Pump power": "power", "sensor/Scale flow": "flow", "sensor/Estimated pressure": "bar",
+    "sensor/Boiler temperature": "temp",
   };
-  var live = { running: false, t0: 0, end: 0, power: [], flow: [], bar: [], marks: [], phase: "", has: false };
+  function newLive(running, phase) {
+    return { running: running, t0: Date.now(), end: 0, st: null, power: [], flow: [], bar: [], temp: [], marks: [], phase: phase, has: running };
+  }
+  var live = newLive(false, "");
   var liveNode = null, liveTimer = null;
   function liveEl() {
     if (!liveNode) {
@@ -1080,21 +1111,23 @@
         id === "select/Pre-infusion handover" || id === "number/Handover time") soon();
     if (id === "binary_sensor/Shot running") {
       if (j.value === true && !live.running) {
-        live = { running: true, t0: Date.now(), end: 0, power: [], flow: [], bar: [], marks: [], phase: live.phase, has: true };
+        live = newLive(true, live.phase);
         if (live.phase && live.phase !== "Idle") live.marks.push([0, live.phase]);
       } else if (j.value === false && live.running) {
         live.running = false;
-        live.end = nowS();
+        live.end = live.st !== null ? live.st : nowS();  // the end is only noticed a little later
+        KEYS.forEach(function (k) { live[k] = live[k].filter(function (p) { return p[0] <= live.end + 3; }); });
       }
     } else if (id === "sensor/Shot time") {
       // Page opened mid-shot: line the chart up with the shot timer once.
       var st = num(j.value);
+      if (st !== null && live.running) live.st = st;
       if (st !== null && live.running && !live.synced) {
         live.synced = true;
         var shift = st - nowS();
         if (shift > 0.5) {
           live.t0 -= shift * 1000;
-          ["power", "flow", "bar"].forEach(function (k) { live[k].forEach(function (p) { p[0] += shift; }); });
+          KEYS.forEach(function (k) { live[k].forEach(function (p) { p[0] += shift; }); });
           live.marks.forEach(function (m) { m[0] += shift; });
           backfill();
         }
@@ -1119,7 +1152,7 @@
     var run = live;
     getJSON("/shot_trace.json?n=live").then(function (t) {
       if (!t || t.none || live !== run || !run.running) return;
-      ["power", "flow", "bar"].forEach(function (k) {
+      KEYS.forEach(function (k) {
         var cut = run[k].length ? run[k][0][0] : nowS(), before = [];
         (t[k] || []).forEach(function (v, i) { if (i * t.dt < cut) before.push([i * t.dt, num(v)]); });
         run[k] = before.concat(run[k]);
@@ -1140,32 +1173,53 @@
   function liveSvg() {
     return chartSvg(live, live.running ? nowS() : (live.end ? live.end + 3 : nowS()));
   }
-  // d: {power, flow, bar: [[s, value or null]], marks: [[s, phase name]]}. tNow: where held lines end.
+  // d: {power, flow, bar, temp: [[s, value or null]], marks: [[s, phase name]]}. tNow: where held lines end.
+  // Temperature gets a panel of its own under the others, on the same time axis.
   function chartSvg(d, tNow) {
-    var W = 640, H = 230, L = 34, R = 62, T = 18, B = 22;
+    var has = {}, W = 640, L = 34, R = 62, T = 18, B = 22;
+    KEYS.forEach(function (k) { has[k] = lastVal(d[k]) !== null; });
+    var main = has.power || has.flow || has.bar || !has.temp, TH = 80;
+    var bottom = main ? 208 : 0;                       // of the upper panel
+    var T2 = bottom + 24, B2 = has.temp ? T2 + TH : bottom;  // the temperature panel
+    var H = B2 + B;
     var tEnd = Math.max(30, Math.ceil(tNow / 10) * 10);
     var x = function (t) { return L + (W - L - R) * Math.max(0, Math.min(t, tEnd)) / tEnd; };
-    var yr = function (v, max) { return T + (H - T - B) * (1 - Math.max(0, Math.min(v, max)) / max); };
+    var yr = function (v, max) { return T + (bottom - T) * (1 - Math.max(0, Math.min(v, max)) / max); };
     var MAXB = 16, MAXF = 4;
+    function axis(ax, ay, k, text, left) {
+      if (has[k]) o += '<text x="' + ax + '" y="' + ay + '"' + (left ? ' text-anchor="end"' : "") + ' style="fill:' + COLORS[k] + '">' + text + "</text>";
+    }
     var o = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Live shot chart">';
     // Machine pre-infusion: shaded until the first step after it.
     for (var i = 0; i < d.marks.length; i++) {
       if (d.marks[i][1] !== "Machine pre-infusion") continue;
       var nx = d.marks[i + 1] ? d.marks[i + 1][0] : tNow;
       o += '<rect x="' + x(d.marks[i][0]) + '" y="' + T + '" width="' + Math.max(0, x(nx) - x(d.marks[i][0])) +
-        '" height="' + (H - T - B) + '" style="fill:var(--pi)"/>';
+        '" height="' + (B2 - T) + '" style="fill:var(--pi)"/>';
     }
-    // Grid: 5 lines shared by the three scales.
-    for (var k = 0; k <= 4; k++) {
-      var gy = T + (H - T - B) * k / 4;
+    // Grid: 5 lines shared by the scales.
+    for (var k = 0; main && k <= 4; k++) {
+      var gy = T + (bottom - T) * k / 4;
       o += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" style="stroke:var(--line)"/>';
-      o += '<text x="' + (L - 4) + '" y="' + (gy + 3) + '" text-anchor="end" style="fill:' + COLORS.power + '">' + (100 - 25 * k) + "</text>";
-      o += '<text x="' + (W - R + 4) + '" y="' + (gy + 3) + '" style="fill:' + COLORS.bar + '">' + (MAXB - MAXB / 4 * k) + "</text>";
-      o += '<text x="' + (W - R + 30) + '" y="' + (gy + 3) + '" style="fill:' + COLORS.flow + '">' + (MAXF - MAXF / 4 * k) + "</text>";
+      axis(L - 4, gy + 3, "power", 100 - 25 * k, true);
+      axis(W - R + 4, gy + 3, "bar", MAXB - MAXB / 4 * k);
+      axis(W - R + 30, gy + 3, "flow", MAXF - MAXF / 4 * k);
     }
-    o += '<text x="' + (L - 4) + '" y="' + (T - 6) + '" text-anchor="end" style="fill:' + COLORS.power + '">%</text>';
-    o += '<text x="' + (W - R + 4) + '" y="' + (T - 6) + '" style="fill:' + COLORS.bar + '">bar</text>';
-    o += '<text x="' + (W - R + 30) + '" y="' + (T - 6) + '" style="fill:' + COLORS.flow + '">g/s</text>';
+    if (main) {
+      axis(L - 4, T - 9, "power", "%", true);
+      axis(W - R + 4, T - 9, "bar", "bar");
+      axis(W - R + 30, T - 9, "flow", "g/s");
+    }
+    if (has.temp) {  // whole 5 degree steps around the readings, at least 10 degrees
+      var temps = d.temp.map(function (p) { return p[1]; }).filter(function (v) { return v !== null; });
+      var hi = Math.ceil(Math.max.apply(null, temps) / 5) * 5, lo = Math.min(hi - 10, Math.floor(Math.min.apply(null, temps) / 5) * 5);
+      var yt = function (v) { return T2 + TH * (hi - v) / (hi - lo); };
+      [hi, (hi + lo) / 2, lo].forEach(function (v) {
+        o += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yt(v) + '" y2="' + yt(v) + '" style="stroke:var(--line)"/>';
+        axis(W - R + 4, yt(v) + 3, "temp", fmt(v, 1));
+      });
+      axis(W - R + 4, T2 - 8, "temp", "°C");
+    }
     var step = tEnd > 60 ? 20 : 10;
     for (var s = 0; s <= tEnd; s += step)
       o += '<text x="' + x(s) + '" y="' + (H - 6) + '" text-anchor="middle">' + s + (s === 0 ? "" : " s") + "</text>";
@@ -1175,7 +1229,7 @@
     d.marks.forEach(function (m, n) {
       if (n > 0 && m[1] !== "Machine pre-infusion") items.push({ x: x(m[0]), name: m[1], why: d.why && d.why[n] });
     });
-    var labels = stepLabels(items, T, H - B, H + 4, 5.2, 12);
+    var labels = stepLabels(items, main ? T : T2, B2, H + 4, 5.2, 12);
     o += labels.svg;
     // Series. Power holds its value until the next change; flow and pressure join their samples.
     function line(pts, ys, color, hold) {
@@ -1193,6 +1247,7 @@
     o += line(d.power, function (v) { return yr(v, 100); }, COLORS.power, true);
     o += line(d.flow, function (v) { return yr(v, MAXF); }, COLORS.flow, false);
     o += line(d.bar, function (v) { return yr(v, MAXB); }, COLORS.bar, false);
+    if (has.temp) o += line(d.temp, yt, COLORS.temp, false);
     if (items.length) o = o.replace('viewBox="0 0 ' + W + " " + H + '"', 'viewBox="0 0 ' + W + " " + (labels.bottom + 4) + '"');
     return o + "</svg>";
   }
@@ -1207,13 +1262,12 @@
       return;
     }
     meta.textContent = live.running ? "running · " + fmt(nowS(), 0) + " s" : "last shot · " + fmt(live.end, 1) + " s";
-    var p = lastVal(live.power), f = lastVal(live.flow), b = lastVal(live.bar);
-    var item = legendItem;
-    body.innerHTML = liveSvg() +
-      '<div class="legend">' +
-      item(COLORS.power, "Pump power", p === null ? "–" : fmt(p, 0) + " %") +
-      item(COLORS.flow, "Flow", f === null ? "–" : fmt(f, 1) + " g/s") +
-      item(COLORS.bar, "Est. pressure", b === null ? "–" : "~" + fmt(b, 1) + " bar") + "</div>";
+    var item = function (k, d, about) {
+      var v = lastVal(live[k]);
+      return v === null ? "" : legendItem(COLORS[k], NAMES[k], (about || "") + fmt(v, d) + " " + UNITS[k]);
+    };
+    body.innerHTML = liveSvg() + '<div class="legend">' +
+      item("power", 0) + item("flow", 1) + item("bar", 1, "~") + item("temp", 1) + "</div>";
   }
   function listenLive() {
     if (!window.source) { setTimeout(listenLive, 500); return; }

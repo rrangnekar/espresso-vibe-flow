@@ -11,6 +11,9 @@
 #   default_shot_end_delay, default_custom_1..10.
 # =============================================================================
 
+packages:
+  shot: !include shared/shot.yaml
+
 substitutions:
   gate_pin: GPIO19                 # dimmer DIM (PSM on some boards)
   zc_pin: GPIO18                   # dimmer Z-C
@@ -51,7 +54,6 @@ esphome:
 
 web_server:
   sorting_groups:
-    - { id: grp_shot,    name: "Shot",    sorting_weight: -10 }
     - { id: grp_profile, name: "Profile", sorting_weight: 0 }    # the selected profile: name, recipe, graph
 
 output:
@@ -117,9 +119,6 @@ globals:
   - id: cup_flow           # g/s
     type: float
     initial_value: "NAN"
-  - id: est_bar            # estimated pressure
-    type: float
-    initial_value: "NAN"
   - id: handover_g         # cup_g when the ESP32 took over
     type: float
     initial_value: "NAN"
@@ -127,23 +126,13 @@ globals:
     type: float
     initial_value: "NAN"
 
-# Hooks. Other features add to these with `!extend`; empty here, so this feature works without them.
-# They run at once, in the control loop: no delays in them.
 script:
-  - id: shot_started
-    then: []
-  - id: shot_ending        # a shot (not steam or hot water) is over; clean up the measurements
-    parameters: { flush: bool }
-    then: []
-  - id: shot_ended         # then log it
-    parameters: { flush: bool }
-    then: []
-  - id: cup_settled        # shot-weight.yaml: the last shot's drips have settled
-    parameters: { grams: float }
-    then: []
-  - id: phase_changed
-    parameters: { name: string }
-    then: []
+  - id: !extend reset_settings   # profiles, recipes, names and Manual power are kept
+    then:
+      - select.set: { id: handover_mode, option: "${default_handover_mode}" }
+      - number.set: { id: min_power, value: "${default_min_pump_power}" }
+      - number.set: { id: handover_time_s, value: "${default_handover_time}" }
+      - number.set: { id: shot_end_delay_s, value: "${default_shot_end_delay}" }
 
 select:
   # ---------------------------------------------------------------------------
@@ -374,25 +363,10 @@ button:
           id(profile_select).make_call().set_index(stock).perform();
           ESP_LOGI("shot", "Flush: next shot on %s, then back to %s", id(profile_select).option_at(stock),
                    id(profile_select).option_at(id(flush_prev)));
-  - platform: template
-    name: "Reset settings"
-    web_server: { sorting_group_id: grp_config, sorting_weight: 8 }
-    icon: mdi:restore
-    entity_category: config
-    on_press:  # the Configuration section only: profiles, recipes, names and Manual power are kept
-      - select.set: { id: handover_mode, option: "${default_handover_mode}" }
-      - number.set: { id: min_power, value: "${default_min_pump_power}" }
-      - number.set: { id: handover_time_s, value: "${default_handover_time}" }
-      - number.set: { id: shot_end_delay_s, value: "${default_shot_end_delay}" }
-      - logger.log: "Configuration reset to YAML defaults"
 
 binary_sensor:
-  # On while the pump is on. Handy as a Home Assistant automation trigger.
-  - platform: template
-    id: shot_running
-    name: "Shot running"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 2 }
-    icon: mdi:coffee-maker
+  # On while the pump is on.
+  - id: !extend shot_running
     lambda: |-
       if (id(shot_end_ms) != 0 && !id(shot_running).state &&
           millis() - id(shot_end_ms) < ${shot_restart_lockout_ms}u)
@@ -416,6 +390,8 @@ binary_sensor:
           id(cup_g) = NAN;
           id(handover_g) = NAN;
           id(stroke_g) = NAN;
+          evf::state.recording = true;
+          evf::state.grams = NAN;
           id(shot_started).execute();
     on_release:
       - lambda: |-
@@ -426,6 +402,16 @@ binary_sensor:
             ESP_LOGI("shot", "Shot ended after %.1f s", id(shot_time).state);
             const int prev = id(flush_prev);
             id(shot_ending).execute(prev >= 0);
+            const bool handed_over = (int32_t) (id(esp_start_ms) - id(shot_start_ms)) >= 0 && id(esp_start_ms) != 0;
+            auto &last = evf::state.last_shot;
+            last.seconds = id(shot_time).state;
+            last.grams = id(stroke_g);
+            last.pi_seconds = handed_over ? id(machine_pi_time).state : NAN;
+            last.pi_grams = handed_over ? id(handover_g) : NAN;
+            last.average_power = id(power_n) ? id(power_sum) / id(power_n) : NAN;
+            last.minimum_power = id(min_power).state;
+            last.profile = id(shot_profile_name);
+            last.triggers = handed_over && !id(profile_select).is_manual() ? id(profile_select).run_notes() : std::string();
             id(shot_ended).execute(prev >= 0);
             if (prev >= 0) {  // back to the profile that was selected before the flush
               id(flush_prev) = -1;
@@ -437,6 +423,7 @@ binary_sensor:
             }
           }
           id(phase) = 0;
+          evf::state.recording = false;
           id(shot_end_ms) = millis();
 
 text_sensor:
@@ -449,14 +436,7 @@ text_sensor:
 
 sensor:
   # Seconds since the button press. Stops at the last pump stroke, then holds.
-  - platform: template
-    id: shot_time
-    name: "Shot time"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 4 }
-    icon: mdi:timer-outline
-    unit_of_measurement: s
-    accuracy_decimals: 1
-    update_interval: ${sensor_interval_ms}ms
+  - id: !extend shot_time
     lambda: |-
       if (!id(shot_running).state || !id(pump).mains_present() || id(is_steam) || id(is_hot_water)) return {};
       return (millis() - id(shot_start_ms)) / 1000.0f;
@@ -519,6 +499,8 @@ interval:
   - interval: ${control_interval}
     then:
       - lambda: |-
+          evf::state.power = id(pump).get_level_pct();
+          evf::state.flow = id(cup_flow);
           const char *mode = id(handover_mode).current_option().c_str();
           const bool esp_from_start = mode != nullptr && strcmp(mode, "Off") == 0;
           const bool fixed = mode != nullptr && strcmp(mode, "Fixed time") == 0;

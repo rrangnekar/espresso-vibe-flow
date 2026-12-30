@@ -42,7 +42,8 @@ Each feature is one line in your device file. Leave the line out and the feature
 | Flow profiling: profiles, pre-infusion handover, steam and hot-water detection | `flow.yaml` | RobotDyn dimmer | |
 | Bluetooth scale: live weight and flow, tare button | `scale.yaml` | Bookoo Themis Mini | |
 | Weight in shots: automatic tare, step triggers, estimated pressure | `shot-weight.yaml` | | `flow`, `scale` |
-| Shot history and live chart | `history.yaml` | | `flow` |
+| Shots without a dimmer, found by the scale: shot time, estimated pressure | `scale-shots.yaml` | | `scale` |
+| Shot history and live chart | `history.yaml` | | `flow` or `scale-shots` |
 | Boiler temperature | `temperature.yaml` | MAX31855, K-type probe | |
 | Brew and steam temperature control | `heater.yaml` | SSR | `temperature` |
 | Brew / Off / Steam switch | `mode-switch.yaml` | ON-OFF-ON switch | `heater` |
@@ -54,7 +55,7 @@ Each feature is one line in your device file. Leave the line out and the feature
 | Notes and wiring | [Breville Bambino](docs/machines/breville-bambino.md) | [DeLonghi ECP3630](docs/machines/delonghi-ecp3630.md) |
 | Device file | [`breville-bambino.yaml`](firmware/breville-bambino.yaml) | [`delonghi-ecp3630.yaml`](firmware/delonghi-ecp3630.yaml) |
 | Machine file | [`machines/breville-bambino.yaml`](firmware/machines/breville-bambino.yaml) | [`machines/delonghi-ecp3630.yaml`](firmware/machines/delonghi-ecp3630.yaml) |
-| Features used | flow, scale, shot weight, history | temperature, heater, mode switch, OLED, scale |
+| Features used | flow, scale, shot weight, history | temperature, heater, mode switch, OLED, scale, scale shots, history |
 | Not used | Boiler features: it controls its own temperature | Pump features: no dimmer fitted, not tested |
 | Mains tested | US, 120 V / 60 Hz | US, 120 V / 60 Hz |
 
@@ -96,7 +97,8 @@ To add or remove a feature later, change its line and install again. Settings ar
   one, steps run on their timers.
 - The firmware detects the machine's own pre-infusion and takes over after it. Steam and hot water
   are recognised and left alone.
-- A live chart shows pump power, scale flow and [estimated pressure](docs/using.md#estimated-pressure).
+- A live chart shows pump power, scale flow, [estimated pressure](docs/using.md#estimated-pressure) and boiler
+  temperature, whichever the machine measures.
 - The shot history keeps the last 20 shots. Click one to see its graph and what ended each step.
 - *Flush* runs the next shot on Stock profile, then goes back to the profile you had.
 - Each profile shows the roast and ratio its recipe suits, for example `medium 1:2 18g/36g`.
@@ -112,6 +114,8 @@ Parts, wiring and setup are in [Flow profiling](docs/flow-profiling.md).
 ## Temperature control
 - Separate brew and steam temperatures, each with an offset between the boiler sensor and the water.
 - PID for brew, with fast heating from cold and after a flush. On/off control for steam. Autotune.
+- *Shot heating* uses the scale to add heat as a shot's cold water flows in, so the temperature drops less.
+- Shot history and the live chart work without a dimmer too: the scale finds the shots.
 - Modes from a switch on the machine, the web page or Home Assistant.
 - Always off after a restart. Time limits, sensor and overheat checks, and a warning if the SSR sticks on.
 

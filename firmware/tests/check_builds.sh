@@ -26,7 +26,7 @@ mix() {  # machine, then features
 }
 for d in breville-bambino delonghi-ecp3630 _template bench; do check $d.yaml "$d.yaml"; done
 for boiler in "" "temperature" "temperature heater" "temperature heater mode-switch"; do
-  for pump in "" "scale" "flow" "flow scale" "flow scale shot-weight" "flow history" "flow scale shot-weight history"; do
+  for pump in "" "scale" "scale scale-shots" "scale scale-shots history" "flow" "flow scale" "flow scale shot-weight" "flow history" "flow scale shot-weight history"; do
     for screen in "" "oled"; do mix delonghi-ecp3630 $pump $boiler $screen; done
   done
 done

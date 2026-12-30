@@ -2,6 +2,7 @@
 //   g++ -std=c++17 -o /tmp/ht tests/heater_test.cpp && /tmp/ht
 #include <cstdio>
 #include <cstring>
+#include "../scale_shot.h"
 #include "../components/boiler_heater/mode_switch.h"
 #include "../screen_timer.h"
 #include "boiler_model.h"
@@ -476,6 +477,85 @@ static void machineLimitsApply() {
   CHECK(r.h.fault() == Fault::OverTemp && r.h.mode() == Mode::Off);
 }
 
+// ---- Shot heating ----
+struct ShotRig : FittedRig {
+  evf::ScaleShot shot;
+  double cup = 0;
+  float timer = NAN;
+  bool scale = true;
+  explicit ShotRig(float share) {
+    h.targets(111, 135);
+    h.shotHeating(share, 93);
+    start(Mode::Brew);
+    pour(700, 0, 0);
+  }
+  void pour(double seconds, double in, double out) {  // g/s into the boiler, g/s into the cup
+    b.flow = in;
+    for (int i = 0; i < seconds * 4; i++) {
+      const float weight = scale ? std::floor(cup * 10) / 10 : NAN;
+      shot.update(weight, timer, h.mode() == Mode::Brew, t);  // as features/scale-shots.yaml does
+      h.coffee(shot.active() ? shot.grams() : NAN);
+      run(0.25);
+      cup += out / 4;
+      lowest = std::min(lowest, b.body);
+    }
+    b.flow = 0;
+  }
+  // 6 s of pump, an 8 s pause, then the rest
+  void routine() { lowest = 999; pour(5, 3, 0); pour(1, 3, 0.6); pour(8, 0, 0.1); pour(27, 1.33, 1.3); }
+  double lowest = 999;
+};
+static void shotHeatingHalvesTheDrop() {
+  double drop[2];
+  for (int on : {0, 1}) {
+    ShotRig r(on);
+    const double before = r.b.body;
+    r.peak = 0;
+    r.routine();
+    drop[on] = before - r.lowest;
+    r.pour(180, 0, 0);
+    printf("shot heating %s: water drops %.1f, peak after %.1f\n", on ? "on" : "off", drop[on], r.peak - 18);
+    CHECK(r.peak < 111 + 3);
+    CHECK(r.h.fault() == Fault::None);
+  }
+  CHECK(drop[1] < drop[0] * 0.7);
+}
+static void shotHeatingNeedsAShot() {
+  // Off, and on but idle: the same heating, step for step.
+  ShotRig off(0), idle(1);
+  CHECK(off.onTicks == idle.onTicks);
+  // A cup put down, a tare and a lift are not a shot.
+  const long before = idle.onTicks;
+  for (double w : {180.0, 0.0, -180.0, 0.0}) { idle.cup = w; idle.pour(10, 0, 0); off.pour(10, 0, 0); }
+  CHECK(idle.onTicks - before == off.onTicks - before);
+}
+// Without a scale it is plain PID: the same heating through a whole shot, and it still gets ready again.
+static void shotHeatingWithoutAScale() {
+  ShotRig off(0), on(1);
+  off.scale = on.scale = false;
+  for (ShotRig *r : {&off, &on}) { r->routine(); r->pour(240, 0, 0); CHECK(r->h.ready()); }
+  CHECK(off.onTicks == on.onTicks);
+  CHECK(off.b.sensor == on.b.sensor);
+}
+static void shotHeatingStops() {
+  for (int how = 0; how < 3; how++) {
+    ShotRig r(1.5f);
+    r.pour(6, 3, 0.6);
+    CHECK(r.h.duty() > 0.3f);
+    if (how == 0) { CHECK(r.press(Mode::Off)); r.checkStaysOff(600); continue; }
+    if (how == 1) r.scale = false;     // scale gone
+    if (how == 2) r.timer = 1;         // its timer left running, nothing in the cup
+    r.peak = 0;
+    r.pour(300, 0, 0);
+    CHECK(r.peak < 111 + 5);
+    CHECK(r.near(111, 2));
+  }
+  ShotRig steam(1.5f);
+  CHECK(steam.press(Mode::Steam));
+  steam.pour(3, 0, 0.6);
+  CHECK(steam.h.fault() == Fault::None);
+}
+
 int main() {
   fastBoilerDoesNotOvershootMuch();
   neverHeatsByItself();
@@ -512,6 +592,10 @@ int main() {
   pidLimitsAndWindup();
   screenTurnsOffAndWakes();
   machineLimitsApply();
+  shotHeatingHalvesTheDrop();
+  shotHeatingNeedsAShot();
+  shotHeatingWithoutAScale();
+  shotHeatingStops();
   printf(fails ? "%d FAILED\n" : "all passed\n", fails);
   return fails != 0;
 }

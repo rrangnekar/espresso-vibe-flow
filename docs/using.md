@@ -18,14 +18,16 @@ This page covers flow profiling, with the Breville Bambino as the example. For t
 5. The shot is added to the history.
 
 ## The web page and Home Assistant
-The web page (`http://breville-bambino.local`) shows, from top to bottom, Live shot, Shot, Shot history,
-Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the machine, with the
-selected shot profile's name and its recommendation under it. Home Assistant gets the same entities. Features that aren't in the build are left out. Every change
+The web page (`http://breville-bambino.local`) shows, from top to bottom, Live shot, Shot,
+Shot history, Boiler, Scale, Profile, Configuration, Diagnostic, Recipe syntax and the debug log. The title names the
+machine, with the selected shot profile's name and its recommendation (or the heater status) under it. Home Assistant gets the same entities. Features that aren't in the build are left out. Every change
 is saved to flash within 5 s.
 
 | Group | Entities |
 |---|---|
-| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Scale, Scale weight, Scale flow, Estimated pressure, Tare scale |
+| Shot | Flush, Shot profile, Manual power, Shot running, Shot phase, Shot time, Pump power, Estimated pressure |
+| Boiler | See [Temperature monitoring and control](temperature-control.md#using-it) |
+| Scale | Scale, Scale weight, Scale flow, Tare scale, Use scale |
 | Profile | Profile name, Profile recipe (with the selected profile's graph), Profile status, Recommendation |
 | Configuration | Pre-infusion handover, Handover time, Minimum pump power, Shot end delay, Reset settings, Restart |
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Zero-cross logging, Scale battery, Uptime |
@@ -52,24 +54,39 @@ A few that need explaining:
 - *Handover time* is how long full power must be steady in Auto-detect, or the delay after the press
   in Fixed time.
 - *Reset settings* puts the Configuration section (handover, handover time, minimum pump power,
-  shot end delay) back to its defaults. Profiles, recipes, names and Manual power are kept.
+  shot end delay, and any offsets, PID values and other boiler settings) back to its defaults. Profiles, recipes,
+  names, Manual power and the Brew and Steam temperatures are kept.
 - *Minimum pump power* doesn't let any recipe drop the power below it; 0 is still a pause. *Manual
   power* isn't limited by it. Calibrate it once with a puck (see
   [Testing and first setup](flow-profiling.md#testing-and-first-setup)).
 - *Line pulses per second* is 0 at idle, about 120 during the Bambino's pre-infusion and about 60
   at full power.
 
-**Live shot** draws pump power, scale flow and estimated pressure against the time since the button
-press, with the machine's pre-infusion shaded and a dashed line at each step. It builds up while the
+**Live shot** draws pump power, scale flow, estimated pressure and boiler temperature against the time since the button
+press (see below for machines without a dimmer), with the machine's pre-infusion shaded and a dashed line at each step. It builds up while the
 page is open (a page opened mid-shot fills in the shot so far) and keeps the last shot until the
 next one starts.
 
 **Shot history** keeps the last 20 shots. Each row shows the time, profile, duration, the machine's
 pre-infusion time, the weight at handover, the yield and the grams added in each stage (up to the last pump stroke).
-Click a row to see that shot's graph, with power, flow and estimated
-pressure every 0.5 s for up to 100 s. A dashed line marks each step change. Under the time axis are the step
+Click a row to see that shot's graph, with a value every 0.5 s for up to 100 s. A dashed line marks each step change. Under the time axis are the step
 names and, below them, what ended the step before each line: the weight or flow its trigger reached
 (`+3.0g`, `2.0g/s`), `max 8s` if the trigger wasn't met in time, or `skipped`. Times come from SNTP.
+
+A graph only shows what was measured:
+
+| Line | Needs |
+|---|---|
+| Pump power | A dimmer |
+| Flow, estimated pressure | The scale, connected |
+| Temperature | A boiler probe |
+
+**Without a dimmer** the ESP32 can't see the pump, so the scale finds the shots (`scale-shots.yaml`). With no scale
+connected, nothing is logged.
+- Time counts from the first drips, or from when the scale's own timer starts, until the coffee stops flowing.
+- The shot is saved when the cup is lifted, or once less than 1 g has come in 15 s.
+- With heater control, only shots in Brew count, and *Profile* shows the mode and target.
+- Rinses aren't saved: over 3 g/s on average, under 8 g, or under 8 s.
 
 Under *Profile recipe* in the Profile section, a graph shows the selected profile's power against time. The step names are under the time axis,
 with each step's trigger at the line where it would hand over. It updates when you pick another profile or edit the recipe. **Recipe syntax**, at the bottom, is a short reminder of how recipes are written.
@@ -159,6 +176,9 @@ a time, so close the phone app. Put the cup on before pressing the button: about
 after the press, once it's clear this is a shot, the scale is tared and its timer started (any
 scale mode works). Steam and hot water leave the scale alone.
 
+With two machines, turn *Use scale* off on the one that should leave the scale alone. The setting is
+kept after a power cut.
+
 The Bambino has no 3-way valve, so the puck keeps dripping after the pump stops (5 to 8 g is typical). The history waits until the weight has been stable for 5 s, up to 90 s, before logging the
 yield. Bumps during the shot are ignored. Taring the scale mid-shot is fine too: the weight carries
 on from where it was. If the weight rises less than 3 g, the grams are left blank.
@@ -185,6 +205,7 @@ It's a rough guide:
   steady, so the first seconds of a step and any power change read wrong.
 - Near the top of the curve the flow hardly changes, so a small flow error moves the estimate by
   a bar or more.
+- Without a dimmer, full pump power is assumed. Below 0.5 g/s there's no estimate, because the pump may be off.
 - Real pumps differ from the datasheet with mains voltage, temperature, scale build-up and wear.
 - It's the pressure at the pump. The puck pressure reading is always a bit lower.
 

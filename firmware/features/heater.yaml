@@ -5,13 +5,14 @@
 # with the switch (mode-switch.yaml). Logic: components/boiler_heater/heater.h.
 #
 # The machine file must set: boiler_brew_max, boiler_steam_max, boiler_trip, boiler_heat_rate,
-#   boiler_heat_lag, boiler_heat_loss, steam_ready_below, default_brew_temperature,
+#   boiler_heat_lag, boiler_heat_loss, boiler_watts, steam_ready_below, default_brew_temperature,
 #   default_steam_temperature, default_steam_offset, default_pid_kp, default_pid_ki, default_pid_kd.
 # =============================================================================
 
 substitutions:
   ssr_pin: GPIO17                  # through a transistor; its 10k resistor keeps the SSR off while the ESP32 starts
   default_fast_heat_below: "7"
+  default_shot_heating: "0"
 
 # Heater off before a wireless update
 ota:
@@ -34,6 +35,7 @@ boiler_heater:
   heat_lag: ${boiler_heat_lag}
   heat_loss: ${boiler_heat_loss}
   steam_ready_below: ${steam_ready_below}
+  watts: ${boiler_watts}
 
 sensor:
   - id: !extend probe
@@ -58,6 +60,7 @@ interval:
           id(temp_offset) = steam ? id(steam_offset).state : id(brew_offset).state;
           id(heater).targets(id(brew_temperature).state + id(brew_offset).state,
                              id(steam_temperature).state + id(steam_offset).state);
+          id(heater).shotHeating(id(shot_heating).state / 100, id(brew_temperature).state);
           id(heater).fastBelow(id(fast_heat_below).state);
           id(heater).gains({id(pid_kp).state, id(pid_ki).state, id(pid_kd).state});
           Gains g;
@@ -66,6 +69,10 @@ interval:
             id(pid_ki).make_call().set_value(g.ki).perform();
             id(pid_kd).make_call().set_value(g.kd).perform();
           }
+  # NAN without a scale, or without a feature that finds shots: Shot heating then does nothing.
+  - interval: 250ms
+    then:
+      - lambda: "id(heater).coffee(evf::state.grams);"
   - interval: ${sensor_interval_ms}ms
     then:
       - lambda: |-
@@ -81,6 +88,7 @@ interval:
           auto &s = evf::state;
           s.has_heater = true;
           s.heater_on = m != Mode::Off;
+          s.brewing = m == Mode::Brew;
           s.fault = id(heater).fault() != Fault::None;
           if (heating_mode)
             s.heater_label = str_sprintf("%s %.0f°", id(heater).modeName(),
@@ -97,6 +105,16 @@ interval:
             case Fault::Sensor: s.alert = "Sensor lost"; s.alert_action = "Heater off"; break;
             default: s.alert = id(heater).valid() ? id(heater).note() : "No reading";
           }
+
+script:
+  - id: !extend reset_settings   # Brew and Steam temperature are kept
+    then:
+      - number.set: { id: steam_offset, value: "${default_steam_offset}" }
+      - number.set: { id: fast_heat_below, value: "${default_fast_heat_below}" }
+      - number.set: { id: shot_heating, value: "${default_shot_heating}" }
+      - number.set: { id: pid_kp, value: "${default_pid_kp}" }
+      - number.set: { id: pid_ki, value: "${default_pid_ki}" }
+      - number.set: { id: pid_kd, value: "${default_pid_kd}" }
 
 button:
   - platform: template
@@ -120,7 +138,7 @@ button:
   # From a cool boiler: heats at full power, measures the response and saves new PID values.
   - platform: template
     name: "Autotune"
-    web_server: { sorting_group_id: grp_config, sorting_weight: 27 }
+    web_server: { sorting_group_id: grp_config, sorting_weight: 28 }
     icon: mdi:tune
     entity_category: config
     on_press:
@@ -166,7 +184,7 @@ number:
     unit_of_measurement: °C
     min_value: 95
     max_value: 145
-    step: 1
+    step: 0.5
     initial_value: ${default_steam_temperature}
   - <<: *setting
     id: steam_offset
@@ -191,11 +209,24 @@ number:
     max_value: 30
     step: 0.5
     initial_value: ${default_fast_heat_below}
+  # Share of the heat taken by a shot's cold water to replace as it flows, going by the scale. 0 = off.
+  - <<: *setting
+    id: shot_heating
+    name: "Shot heating"
+    web_server: { sorting_group_id: grp_config, sorting_weight: 24 }
+    icon: mdi:coffee-to-go
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 150
+    step: 10
+    initial_value: ${default_shot_heating}
   # Brew only (steam is on/off). Output runs 0 to 1000 = 0 to 100 % power.
   - <<: *setting
     id: pid_kp
     name: "PID Kp"
-    web_server: { sorting_group_id: grp_config, sorting_weight: 24 }
+    web_server: { sorting_group_id: grp_config, sorting_weight: 25 }
+    icon: mdi:tune-variant
     entity_category: config
     min_value: 0
     max_value: 300
@@ -204,7 +235,8 @@ number:
   - <<: *setting
     id: pid_ki
     name: "PID Ki"
-    web_server: { sorting_group_id: grp_config, sorting_weight: 25 }
+    web_server: { sorting_group_id: grp_config, sorting_weight: 26 }
+    icon: mdi:tune-variant
     entity_category: config
     min_value: 0
     max_value: 50
@@ -213,7 +245,8 @@ number:
   - <<: *setting
     id: pid_kd
     name: "PID Kd"
-    web_server: { sorting_group_id: grp_config, sorting_weight: 26 }
+    web_server: { sorting_group_id: grp_config, sorting_weight: 27 }
+    icon: mdi:tune-variant
     entity_category: config
     min_value: 0
     max_value: 800

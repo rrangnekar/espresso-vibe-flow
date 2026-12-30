@@ -1,0 +1,55 @@
+# Included by shot-weight.yaml and scale-shots.yaml: Estimated pressure, from the scale's flow, the pump's
+# power and the machine file's pump_curve. Not a measurement. Whichever includes it keeps evf::state's
+# pump_seconds, pump_duty, flow and grams up to date.
+#
+# With pulse-skip modulation each passed cycle is a full stroke, so the pump gives about (raw power) x (its
+# full-power flow at the current pressure). Dividing the scale flow by the power gives the full-power flow,
+# and the pump curve turns that into bar. Rough: the scale sees the cup, not the pump, so it only holds in
+# steady flow. pump_curve.h is shared with the offline shot simulator.
+
+substitutions:
+  pressure_smoothing_s: "2.0"     # flow and power are averaged over about this long
+  pressure_min_power: "30.0"      # % raw: below this the estimate isn't shown (too rough)
+  pressure_min_weight_g: "1.0"    # no estimate until this much is in the cup (the puck is still wetting)
+  pressure_min_flow: "0.0"        # g/s: no estimate below this
+
+esphome:
+  includes:
+    - pump_curve.h
+
+sensor:
+  - platform: template
+    id: est_pressure
+    name: "Estimated pressure"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 10 }
+    icon: mdi:gauge-low
+    device_class: pressure
+    unit_of_measurement: bar
+    accuracy_decimals: 1
+    update_interval: ${sensor_interval_ms}ms
+    lambda: "return evf::state.bar;"
+    filters:
+      - lambda: |-
+          static evf::SkipRepeats skip;
+          return skip(x);
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          static evf::PressureEstimator est("${pump_curve}", ${pressure_smoothing_s}f, ${pressure_min_power}f,
+                                            ${pressure_min_weight_g}f, ${pressure_min_flow}f);
+          static bool running = false;
+          static uint32_t last = 0;
+          auto &s = evf::state;
+          const uint32_t now = millis();
+          if (std::isnan(s.pump_seconds)) {
+            running = false;
+            s.bar = NAN;
+          } else if (!running) {
+            running = true;
+            est.start();
+          } else {
+            s.bar = est.update((now - last) / 1000.0f, s.pump_duty, s.flow, s.grams, s.pump_seconds);
+          }
+          last = now;

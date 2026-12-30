@@ -6,6 +6,9 @@
 # The machine file must set: scale_tare_delay_ms, pump_curve ("" = no pressure estimate).
 # =============================================================================
 
+packages:
+  pressure: !include shared/pressure.yaml
+
 substitutions:
   # ---- Scale: cup weight filtering --------------------------------------------
   settle_step_g: "0.3"            # drips: the weight must move less than this ...
@@ -17,24 +20,6 @@ substitutions:
   tare_min_g: "3.0"               # a drop from at least this ...
   tare_zero_g: "1.0"              # ... to within this of 0 is a tare on the scale (counted through)
   tare_flow_ignore_ms: "1500"     # scale flow is ignored this long after such a tare
-
-  # ---- Estimated pressure (from the machine file's pump_curve) ----------------
-  pressure_smoothing_s: "2.0"     # flow and power are averaged over about this long
-  pressure_min_power: "30.0"      # % raw: below this the estimate isn't shown (too rough)
-  pressure_min_weight_g: "1.0"    # no estimate until this much is in the cup (the puck is still wetting)
-
-# The scale's readings move to the Shot section.
-bookoo_scale:
-  weight:
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 8 }
-  flow_rate:
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 9 }
-  status:
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 7 }
-
-button:
-  - id: !extend tare_scale
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 11 }
 
 # The ESP32 tares the scale (and starts its timer) once a pump call is known to be a shot,
 # scale_tare_delay_ms after the button press (steam and hot water leave the scale alone), and the
@@ -78,7 +63,8 @@ script:
   - id: !extend shot_started
     then:
       - lambda: |-
-          if (id(settling)) id(cup_settled).execute(id(w_good));  // the last shot's drips hadn't settled: keep its weight so far
+          // The last shot's drips hadn't settled: keep its weight so far.
+          if (id(settling)) id(cup_settled).execute(id(w_good));
           id(settling) = false;
           id(w_good) = NAN;
           id(w_ref) = NAN;
@@ -102,24 +88,6 @@ script:
             id(settle_start_ms) = id(settle_change_ms) = millis();
             id(settle_ref) = id(w_good);
           }
-
-sensor:
-  # Rough pump pressure from scale flow, pump power and the machine file's pump curve.
-  # Only while the ESP32 runs the pump, with a scale, above pressure_min_power. Not a measurement.
-  - platform: template
-    id: est_pressure
-    name: "Estimated pressure"
-    web_server: { sorting_group_id: grp_shot, sorting_weight: 10 }
-    icon: mdi:gauge-low
-    device_class: pressure
-    unit_of_measurement: bar
-    accuracy_decimals: 1
-    update_interval: ${sensor_interval_ms}ms
-    lambda: "return id(est_bar);"
-    filters:
-      - lambda: |-
-          static evf::SkipRepeats skip;
-          return skip(x);
 
 interval:
   # Tare once the pump call is known to be a shot, then track the cup weight from 1.5 s after the
@@ -187,11 +155,7 @@ interval:
             id(cup_settled).execute(id(w_good));
           }
 
-  # Net cup weight and flow for the profile steps, and the pressure estimate. With PSM each passed
-  # cycle is a full stroke, so the pump gives about (raw power) x (its full-power flow at the current
-  # pressure). Dividing the scale flow by the power gives the full-power flow, and the machine file's
-  # pump curve turns that into bar. Rough: the scale sees the cup, not the pump, so it only holds in
-  # steady flow. pump_curve.h is shared with the offline shot simulator.
+  # Net cup weight and flow for the profile steps, and what the pressure estimate needs.
   - interval: ${control_interval}
     then:
       - lambda: |-
@@ -200,19 +164,7 @@ interval:
           const bool flow_ok = (int32_t) (now - id(flow_ignore_until)) >= 0;  // not just after a tare
           id(cup_g) = scale_ok && !std::isnan(id(w_good)) && !std::isnan(id(w_ref)) ? id(w_good) - id(w_ref) : NAN;
           id(cup_flow) = scale_ok && flow_ok ? id(scale).flow() : NAN;
-          evf::state.grams = id(cup_g);
-          static esphome::psm_pump::PressureEstimator est("${pump_curve}", ${pressure_smoothing_s}f,
-                                                          ${pressure_min_power}f, ${pressure_min_weight_g}f);
-          static bool running = false;
-          static uint32_t last = 0;
-          if (id(phase) != 2) {
-            running = false;
-            id(est_bar) = NAN;
-          } else if (!running) {
-            running = true;
-            est.start();
-          } else {
-            id(est_bar) = est.update((now - last) / 1000.0f, id(pump_pct) / 100.0f, id(cup_flow), id(cup_g),
-                                     (now - id(esp_start_ms)) / 1000.0f);
-          }
-          last = now;
+          auto &s = evf::state;
+          s.grams = id(cup_g);
+          s.pump_seconds = id(phase) == 2 ? (now - id(esp_start_ms)) / 1000.0f : NAN;  // the ESP32 runs the pump
+          s.pump_duty = id(pump_pct) / 100.0f;
