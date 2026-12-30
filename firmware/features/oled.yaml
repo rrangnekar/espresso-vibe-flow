@@ -40,6 +40,11 @@ font:
     glyphsets: GF_Latin_Kernel
     glyphs: "°"
 
+script:
+  - id: !extend reset_settings
+    then:
+      - number.set: { id: screen_off_after, value: "${default_screen_off_after}" }
+
 number:
   - platform: template
     id: screen_off_after

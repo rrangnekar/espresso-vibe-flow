@@ -10,7 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 
-namespace esphome::psm_pump {
+namespace evf {
 
 /// curve: "bar:ml_per_min,bar:ml_per_min,..." in rising pressure, e.g. "0:675,4:480,...,16:0".
 /// ml_min: full-power-equivalent flow. Returns bar, or NAN if the curve is empty or invalid.
@@ -43,11 +43,13 @@ inline float pressure_from_flow(const char *curve, float ml_min) {
 }
 
 /// The live estimate: averages scale flow and raw pump power, then reads the pressure off the
-/// curve. Used by the firmware's control loop and by the offline shot simulator.
+/// curve. Used by the firmware and by the offline shot simulator. min_flow (g/s): no estimate below it,
+/// for machines where the ESP32 can't tell a slow shot from a stopped pump.
 class PressureEstimator {
  public:
-  PressureEstimator(const char *curve, float smoothing_s, float min_power_pct, float min_weight_g)
-      : curve_(curve), tau_(smoothing_s), min_power_(min_power_pct / 100.0f), min_weight_(min_weight_g) {}
+  PressureEstimator(const char *curve, float smoothing_s, float min_power_pct, float min_weight_g, float min_flow = 0)
+      : curve_(curve), tau_(smoothing_s), min_power_(min_power_pct / 100.0f), min_weight_(min_weight_g),
+        min_flow_(min_flow) {}
 
   /// The ESP32 took over: the machine was at full power.
   void start() {
@@ -65,7 +67,7 @@ class PressureEstimator {
       this->flow_ = std::isnan(this->flow_) ? flow : this->flow_ + a * (flow - this->flow_);
     const bool ok = this->curve_ != nullptr && this->curve_[0] != 0 && t_s >= this->tau_ &&
                     !std::isnan(this->flow_) && this->duty_ >= this->min_power_ && !std::isnan(weight) &&
-                    weight >= this->min_weight_;
+                    weight >= this->min_weight_ && (this->min_flow_ <= 0 || this->flow_ >= this->min_flow_);
     if (!ok)
       return NAN;
     const float f = this->flow_ > 0 ? this->flow_ : 0.0f;
@@ -74,8 +76,8 @@ class PressureEstimator {
 
  protected:
   const char *curve_;
-  float tau_, min_power_, min_weight_;
+  float tau_, min_power_, min_weight_, min_flow_;
   float flow_{NAN}, duty_{1.0f};
 };
 
-}  // namespace esphome::psm_pump
+}  // namespace evf

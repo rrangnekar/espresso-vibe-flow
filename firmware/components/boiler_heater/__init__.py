@@ -12,6 +12,7 @@ CONF_HEAT_RATE = "heat_rate"
 CONF_HEAT_LAG = "heat_lag"
 CONF_HEAT_LOSS = "heat_loss"
 CONF_STEAM_READY_BELOW = "steam_ready_below"
+CONF_WATTS = "watts"
 
 boiler_heater_ns = cg.esphome_ns.namespace("boiler_heater")
 BoilerHeater = boiler_heater_ns.class_("BoilerHeater", cg.Component)
@@ -37,6 +38,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_HEAT_LAG): cv.float_range(min=1, max=120),
             cv.Required(CONF_HEAT_LOSS): cv.float_range(min=0, max=0.01),
             cv.Required(CONF_STEAM_READY_BELOW): cv.float_range(min=0, max=40),
+            cv.Required(CONF_WATTS): cv.float_range(min=200, max=5000),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     _check_limits,
@@ -49,6 +51,6 @@ async def to_code(config):
     cg.add(var.set_output(await cg.get_variable(config[CONF_OUTPUT])))
     keys = (
         CONF_BREW_MAX, CONF_STEAM_MAX, CONF_TRIP, CONF_HEAT_RATE,
-        CONF_HEAT_LAG, CONF_HEAT_LOSS, CONF_STEAM_READY_BELOW,
+        CONF_HEAT_LAG, CONF_HEAT_LOSS, CONF_STEAM_READY_BELOW, CONF_WATTS,
     )
     cg.add(var.configure(cg.StructInitializer(BoilerConfig, *((k, config[k]) for k in keys))))

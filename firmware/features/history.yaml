@@ -1,7 +1,12 @@
 # =============================================================================
-# FEATURE: shot history and charts. Needs flow.yaml. Keeps the last 20 shots with their graphs in
-# flash, and adds the Live shot chart and Shot history to the web page. Uses the most memory.
-# With shot-weight.yaml it also logs grams.
+# FEATURE: shot history and charts. Needs flow.yaml (pump dimmer) or scale-shots.yaml (no dimmer).
+# Keeps the last 20 shots with their graphs in flash, and adds the Live shot chart and Shot history to
+# the web page. Uses the most memory.
+#
+# Each graph shows what the build measures:
+#   pump power           flow.yaml
+#   flow, est. pressure  shot-weight.yaml or scale-shots.yaml, while the scale is connected
+#   temperature          temperature.yaml
 # =============================================================================
 
 # Wall clock for the history (internet time; the timezone is taken from the computer that compiles
@@ -14,7 +19,7 @@ shot_log:
   id: shot_history
 
 globals:
-  - id: shot_start_epoch   # wall-clock time of the button press (0 = clock not set)
+  - id: shot_start_epoch   # wall-clock time of the start (0 = clock not set)
     type: uint32_t
     initial_value: "0"
   - id: settle_shot        # shot number waiting for its final weight
@@ -32,7 +37,7 @@ script:
     then:
       - lambda: |-
           id(shot_history).trace_mark(name.c_str());
-          id(shot_history).stage_change(name.c_str(), id(cup_g));
+          id(shot_history).stage_change(name.c_str(), evf::state.grams);
   - id: !extend shot_ended
     then:
       - lambda: |-
@@ -40,24 +45,17 @@ script:
             id(shot_history).trace_discard();
             return;
           }
-          const bool handed_over = (int32_t) (id(esp_start_ms) - id(shot_start_ms)) >= 0 && id(esp_start_ms) != 0;
-          id(shot_history).record(
-              id(shot_start_epoch), id(shot_time).state,
-              handed_over ? id(machine_pi_time).state : NAN,
-              id(power_n) ? id(power_sum) / id(power_n) : NAN,
-              id(min_power).state,
-              id(stroke_g),  // NAN if no scale
-              handed_over ? id(handover_g) : NAN,
-              id(shot_profile_name),
-              handed_over && !id(profile_select).is_manual() ? id(profile_select).run_notes() : std::string());
+          const auto &s = evf::state.last_shot;
+          id(shot_history).record(id(shot_start_epoch), s.seconds, s.pi_seconds, s.average_power, s.minimum_power,
+                                  s.grams, s.pi_grams, s.profile, s.triggers);
           id(settle_shot) = id(shot_history).total();
   - id: !extend cup_settled
     then:
       - lambda: "id(shot_history).set_final_grams(id(settle_shot), grams);"
 
 interval:
-  # Shot graph: power, flow and estimated pressure every 0.5 s during a shot.
   - interval: 500ms
     then:
       - lambda: |-
-          if (id(phase) != 0) id(shot_history).trace_sample(id(pump).get_level_pct(), id(cup_flow), id(est_bar));
+          const auto &s = evf::state;
+          if (s.recording) id(shot_history).trace_sample(s.power, s.flow, s.bar, s.temperature);

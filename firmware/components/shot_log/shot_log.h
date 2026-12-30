@@ -23,7 +23,7 @@ static const uint16_t NONE16 = 0xFFFF;
 static const uint8_t NONE8 = 0xFF;
 static const uint16_t TRACE_MAX = 200;   // trace samples per shot, every TRACE_DS
 static const uint32_t LIVE_N = 0xFFFFFFFFu;  // /shot_trace.json?n=live: the shot running now
-static const size_t TRACE_JSON_RESERVE = 400 + 3 * 6 * TRACE_MAX;  // /shot_trace.json at its longest
+static const size_t TRACE_JSON_RESERVE = 400 + 4 * 6 * TRACE_MAX;  // /shot_trace.json at its longest
 static const uint8_t TRACE_DS = 5;       // 0.5 s per sample, so 100 s per shot
 static const uint8_t TRACE_MARKS = 10;   // phase changes kept per shot
 
@@ -52,7 +52,7 @@ struct ShotLogBlock {
   ShotRecord r[BLOCK];
 };
 
-// Pump power, scale flow and estimated pressure every 0.5 s from the button press, plus the
+// Pump power, scale flow, estimated pressure and temperature every 0.5 s from the start, plus the
 // phase changes. One flash entry per history slot, read only when a shot's graph is opened.
 struct ShotTrace {
   uint32_t number;                 // the shot this belongs to (0 = none)
@@ -64,6 +64,9 @@ struct ShotTrace {
   uint8_t bar[TRACE_MAX];          // 0.1 bar
   uint16_t mark_ds[TRACE_MARKS];   // 0.1 s from the press
   char mark_names[120];            // '|'-separated
+#ifdef USE_SHOT_LOG_TEMPERATURE     // last, so builds without it keep reading their stored shots
+  uint16_t temp[TRACE_MAX];        // 0.1 C as displayed, NONE16 = none
+#endif
 };
 
 /// Ring buffer of the last SHOT_LOG_SIZE shots, saved to flash after each shot: a small header plus
@@ -132,13 +135,16 @@ class ShotLog : public AsyncWebHandler, public Component {
     this->tr_start_ = millis();
     this->tracing_ = true;
   }
-  void trace_sample(float power, float flow, float bar) {
+  void trace_sample(float power, float flow, float bar, float temp) {
     if (!this->tracing_ || this->tr_.n >= TRACE_MAX)
       return;
     const uint16_t i = this->tr_.n++;
     this->tr_.power[i] = enc_(power, 1.0f);
     this->tr_.flow[i] = enc_(flow, 20.0f);
     this->tr_.bar[i] = enc_(bar, 10.0f);
+#ifdef USE_SHOT_LOG_TEMPERATURE
+    this->tr_.temp[i] = std::isnan(temp) ? NONE16 : to16_(temp * 10.0f);
+#endif
   }
   void trace_mark(const char *name) {
     if (!this->tracing_ || this->tr_.marks >= TRACE_MARKS)
@@ -292,20 +298,30 @@ class ShotLog : public AsyncWebHandler, public Component {
     const float x = v * scale;
     return x <= 0 ? 0 : x >= 254.0f ? 254 : (uint8_t) lroundf(x);
   }
-  static void arr_(std::string &o, const uint8_t *a, uint16_t n, float scale, int dec) {
-    o += '[';
-    char buf[12];
+  // ,"key":[...] with `none` as null. Values are stored multiplied by `scale`.
+  template<typename T> static void arr_(std::string &o, const char *key, const T *a, uint16_t n, T none, float scale, int dec) {
+    o += ",\"";
+    o += key;
+    o += "\":[";
     for (uint16_t i = 0; i < n; i++) {
       if (i)
         o += ',';
-      if (a[i] == NONE8) {
-        o += "null";
-      } else {
-        snprintf(buf, sizeof(buf), "%.*f", dec, a[i] / scale);
-        o += buf;
-      }
+      val_(o, a[i], none, scale, dec);
     }
     o += ']';
+  }
+  static void val_(std::string &o, uint16_t v, uint16_t none, float scale, int dec) {
+    char buf[12];
+    snprintf(buf, sizeof(buf), "%.*f", dec, v / scale);
+    o += v == none ? "null" : buf;
+  }
+  // "key":value, or null, and a comma.
+  static void field_(std::string &o, const char *key, uint16_t v, uint16_t none, float scale, int dec) {
+    o += '"';
+    o += key;
+    o += "\":";
+    val_(o, v, none, scale, dec);
+    o += ',';
   }
   // Runs in the web server's task: ask the main loop for the trace and wait for it (max 2 s).
   void send_trace_(AsyncWebServerRequest *request) {
@@ -328,12 +344,13 @@ class ShotLog : public AsyncWebHandler, public Component {
       o += ",\"none\":true}";
     } else {
       const ShotTrace &t = this->served_;
-      o += ",\"dt\":0.5,\"power\":";
-      arr_(o, t.power, t.n, 1.0f, 0);
-      o += ",\"flow\":";
-      arr_(o, t.flow, t.n, 20.0f, 2);
-      o += ",\"bar\":";
-      arr_(o, t.bar, t.n, 10.0f, 1);
+      o += ",\"dt\":0.5";
+      arr_(o, "power", t.power, t.n, NONE8, 1.0f, 0);
+      arr_(o, "flow", t.flow, t.n, NONE8, 20.0f, 2);
+      arr_(o, "bar", t.bar, t.n, NONE8, 10.0f, 1);
+#ifdef USE_SHOT_LOG_TEMPERATURE
+      arr_(o, "temp", t.temp, t.n, NONE16, 10.0f, 1);
+#endif
       o += ",\"marks\":[";
       const char *p = t.mark_names;
       for (uint8_t m = 0; m < t.marks; m++) {
@@ -385,34 +402,11 @@ class ShotLog : public AsyncWebHandler, public Component {
       snprintf(buf, sizeof(buf), "{\"n\":%u,\"t\":%u,\"d\":%.1f,", (unsigned) s.number, (unsigned) s.start,
                s.duration_ds / 10.0f);
       o += buf;
-      if (s.pi_ds == NONE16)
-        o += "\"pi\":null,";
-      else {
-        snprintf(buf, sizeof(buf), "\"pi\":%.1f,", s.pi_ds / 10.0f);
-        o += buf;
-      }
-      if (s.grams_dg == NONE16)
-        o += "\"g\":null,";
-      else {
-        snprintf(buf, sizeof(buf), "\"g\":%.1f,", s.grams_dg / 10.0f);
-        o += buf;
-      }
-      if (s.stop_dg == NONE16)
-        o += "\"gs\":null,";
-      else {
-        snprintf(buf, sizeof(buf), "\"gs\":%.1f,", s.stop_dg / 10.0f);
-        o += buf;
-      }
-      if (s.handover_dg == NONE16)
-        o += "\"gh\":null,";
-      else {
-        snprintf(buf, sizeof(buf), "\"gh\":%.1f,", s.handover_dg / 10.0f);
-        o += buf;
-      }
-      if (s.avg_power == NONE8)
-        o += "\"avg\":null,";
-      else
-        o += "\"avg\":" + std::to_string(s.avg_power) + ",";
+      field_(o, "pi", s.pi_ds, NONE16, 10.0f, 1);
+      field_(o, "g", s.grams_dg, NONE16, 10.0f, 1);
+      field_(o, "gs", s.stop_dg, NONE16, 10.0f, 1);
+      field_(o, "gh", s.handover_dg, NONE16, 10.0f, 1);
+      field_(o, "avg", s.avg_power, NONE8, 1.0f, 0);
       o += "\"min\":" + std::to_string(s.min_power) + ",\"p\":";
       str_(o, s.profile);
       o += ",\"st\":";

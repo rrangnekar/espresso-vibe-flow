@@ -7,9 +7,16 @@
 
 namespace evf {
 
+struct ShotSummary {
+  float seconds = NAN, grams = NAN;
+  float pi_seconds = NAN, pi_grams = NAN;         // the machine's own pre-infusion
+  float average_power = NAN, minimum_power = NAN;
+  std::string profile, triggers;                  // triggers: what ended each step
+};
+
 struct SharedState {
   // flow.yaml
-  bool shot = false;          // the pump is being called
+  bool shot = false;          // the pump is being called: the display switches to the shot
   float shot_seconds = NAN;
   std::string phase, profile;
   // scale.yaml, shot-weight.yaml
@@ -18,11 +25,20 @@ struct SharedState {
   float last_timer = NAN;     // where it stopped, for a while after
   float last_cup = NAN;       // the cup weight to keep showing for a while after it is lifted or tared
   float grams = NAN;          // net weight in the cup during a shot
+  // flow.yaml or scale-shots.yaml, for history.yaml. NAN = nothing measures it now.
+  bool recording = false;     // a shot is running
+  float power = NAN;          // pump power, raw %
+  float flow = NAN;           // g/s
+  float pump_seconds = NAN;   // how long the pump's power has been known, NAN = it isn't
+  float pump_duty = 1;        // 0..1, 1 = full power
+  float bar = NAN;            // estimated pressure (shared/pressure.yaml)
+  ShotSummary last_shot;      // filled in just before shot_ended runs
   // temperature.yaml
   bool has_temperature = false;
   float temperature = NAN;    // as displayed, offset included
   // heater.yaml
   bool has_heater = false;
+  bool brewing = false;       // Brew is selected
   bool heater_on = false;     // a mode other than Off is selected
   std::string heater_label;   // "Brew 93°", "OFF"
   std::string heater_state;   // "Heating", "Ready", "Cooling"
@@ -30,7 +46,7 @@ struct SharedState {
   bool fault = false;
   uint32_t wake = 0;          // goes up when somebody touches the controls
 
-  bool busy() const { return this->shot || this->heater_on || this->fault; }
+  bool busy() const { return this->shot || this->recording || this->heater_on || this->fault; }
 };
 
 inline SharedState state;

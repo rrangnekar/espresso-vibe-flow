@@ -13,8 +13,9 @@ Values are in the [machine file](../../firmware/machines/delonghi-ecp3630.yaml),
 | Feature | State |
 |---|---|
 | Temperature, heater control, switch, OLED | In use on this machine |
-| Bluetooth scale | In use. Without a dimmer it gives weight, flow, shot time and a tare button, but no automatic tare or history |
-| Pump dimmer, profiles, history | Not fitted or measured yet. The pump values in the machine file are the template's |
+| Bluetooth scale | In use. Without a dimmer it gives weight, flow, shot time and a tare button, but no automatic tare |
+| Shot history | Flow, temperature and [estimated pressure](../using.md#estimated-pressure), for shots with the scale connected. The pump curve is from the parts list (Ulka 120 V, 52 W), not read off this pump |
+| Pump dimmer, profiles | Not fitted or measured yet. The pump values in the machine file are the template's |
 
 <img src="delonghi-ecp3630-installed.jpg" width="420" alt="EspressoVibeFlow on a DeLonghi ECP3630 in Steam: the display shows the temperature and the cup weight, above the Brew/Steam switch, with a Bluetooth scale on the drip tray">
 
@@ -77,7 +78,7 @@ What's different afterwards:
 ## Adding the pump dimmer
 Brown (knob 4 back) goes to the dimmer's L-IN, L-OUT to the pump, and the dimmer's N to the pump's
 other wire. Logic pins are as on every other machine (see [Flow profiling](../flow-profiling.md#wiring)).
-Uncomment `flow` in the device file.
+In the device file, uncomment `flow` and `shot_weight` and remove `scale_shots`.
 
 The knob switches the pump directly and there's no pre-infusion, so the handover is set to *Off* and
 the ESP32 runs the profile from the first stroke. Hot water looks the same as a shot. Select *Stock
@@ -92,4 +93,5 @@ profile* before drawing it. The zero-cross values still have to be
 | Delay from heater to sensor | about 30 s for most of the heat |
 | PID | Kp 22, Ki 0.02, Kd 400 |
 | During a shot | the sensor fell 13 °C, from 113 to 100 °C |
+| During a shot, *Shot heating* 100 % | the sensor fell about 7 °C in 47 s (one coffee, 36 g) |
 | Brew offset | 18 °C, chosen by taste |

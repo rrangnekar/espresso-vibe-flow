@@ -11,7 +11,7 @@ whole mains cycles. The features, all optional:
 | `flow.yaml` | Shot profiles, pre-infusion handover, steam and hot-water detection | |
 | `scale.yaml` | Bluetooth scale: live weight and flow, tare button. Works without a dimmer too | |
 | `shot-weight.yaml` | Automatic tare, weight and flow triggers, grams, estimated pressure | `flow.yaml`, `scale.yaml` |
-| `history.yaml` | Shot history and live chart | `flow.yaml` |
+| `history.yaml` | Shot history and live chart | `flow.yaml` (or `scale-shots.yaml` without a dimmer) |
 
 Everyday use is covered in [Using flow profiling](using.md).
 

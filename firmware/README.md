@@ -22,7 +22,8 @@ The device file overrides the rest. Each feature lists the machine values it nee
 | `flow.yaml` | | Pump dimmer, shot profiles, shot detection and handover |
 | `scale.yaml` | | Bookoo scale: weight, flow, tare button |
 | `shot-weight.yaml` | `flow`, `scale` | Automatic tare, weight triggers, grams, estimated pressure |
-| `history.yaml` | `flow` | Shot history, live chart |
+| `scale-shots.yaml` | `scale`, no `flow` | Shots found by the scale on a machine without a dimmer: shot time, estimated pressure |
+| `history.yaml` | `flow` or `scale-shots` | Shot history, live chart |
 | `temperature.yaml` | | MAX31855 boiler temperature |
 | `heater.yaml` | `temperature` | SSR heater control |
 | `mode-switch.yaml` | `heater` | Brew / Off / Steam switch |
@@ -30,25 +31,29 @@ The device file overrides the rest. Each feature lists the machine values it nee
 
 How features work together:
 
-- `flow.yaml` has empty hook scripts (`shot_started`, `shot_ending`, `shot_ended`, `phase_changed`,
+- `features/shared/shot.yaml` has empty hook scripts (`shot_started`, `shot_ending`, `shot_ended`, `phase_changed`,
   `cup_settled`) that others add to with `!extend`. They run inside the control loop, so no delays in them.
-- `shared_state.h` holds what the display and the restart check need. Each feature fills in its part.
+- Each feature adds its settings to the `reset_settings` script in `core.yaml` the same way.
+- `shared_state.h` holds what the display, the history, shot heating and the restart check need. Each feature fills in its part.
 
 ## Files
 | Path | Contents |
 |---|---|
-| `components/psm_pump/` | The pump driver, with pulse-skip modulation and zero-cross detection by pulse width. `pump_curve.h` turns flow into estimated pressure |
+| `components/psm_pump/` | The pump driver, with pulse-skip modulation and zero-cross detection by pulse width. |
 | `components/boiler_heater/` | Heater control. `heater.h` has the modes, limits and fault checks, `pid.h` the PID and autotune, `mode_switch.h` the switch. All plain C++ except the small ESPHome wrapper |
 | `components/shot_profiles/` | Profile selection, recipe parser, step runner and recommendation (`profile_parser.h`, `profile_runner.h`, `profile_recommend.h`). Serves `/profiles.json` |
 | `components/shot_log/` | Shot history (last 20 shots) and per-shot graphs in flash. Serves `/shots.json` and `/shot_trace.json` (`n=live` for the shot running now) |
 | `components/bookoo_scale/` | Bookoo Themis Mini scale over Bluetooth |
-| `web/page.js` | The page title and layout on every build. With `flow.yaml`, the Live shot chart, profile cards, Shot history, the selected profile's graph and the Recipe syntax box on the web page |
+| `web/page.js` | The page title and layout on every build. With `history.yaml`, the Live shot chart and Shot history. With `flow.yaml`, profile cards, the selected profile's graph and the Recipe syntax box on the web page |
 | `net_nodelay.h` | Turns off the TCP Nagle delay on the device's connections, so the web page's events arrive at once (used by `core.yaml`) |
 | `shared_state.h`, `screen_timer.h`, `weight_hold.h` | What features tell each other, the OLED's off timer and the last cup weight |
+| `features/shared/` | Parts included by more than one feature: the shot entities and the pressure estimate |
+| `scale_shot.h`, `pump_curve.h` | Finds shots from the scale, and turns flow into estimated pressure |
 | `bench.yaml`, `bench-test.yaml` | A bench device that simulates a machine on your desk (no mains, no dimmer), and the package it adds |
 | `tests/parser_test.cpp` | Host test for the recipe parser, step runner, recommendation and pump curve |
 | `tests/heater_test.cpp`, `tests/boiler_model.h` | Host test for the heater, switch and screen timer against simulated boilers |
 | `tests/weight_hold_test.cpp` | Host test for the last cup weight, with a recorded shot |
+| `tests/scale_shot_test.cpp` | Host test for finding shots from the scale |
 | `tests/check_builds.sh` | Validates the example devices and every mix of features |
 | `tests/convert_test.js` | Host test for the Decent and GaggiMate import (node) |
 | `tests/shot_sim.cpp`, `tests/sim_view.html` | Offline shot simulator, and a page that shows its result with the real web page code |
@@ -63,6 +68,7 @@ cd firmware
 g++ -std=c++17 -o /tmp/pt tests/parser_test.cpp && /tmp/pt
 g++ -std=c++17 -o /tmp/ht tests/heater_test.cpp && /tmp/ht
 g++ -std=c++17 -o /tmp/wh tests/weight_hold_test.cpp && /tmp/wh
+g++ -std=c++17 -o /tmp/ss tests/scale_shot_test.cpp && /tmp/ss
 node tests/convert_test.js
 tests/check_builds.sh                                 # every mix of features
 ```
@@ -103,7 +109,9 @@ These live in the feature files and can be overridden in a device file:
 | `zc_timeout` | 600ms | No valid pulse for this long means the pump isn't called |
 | `settle_step_g`, `settle_quiet_ms`, `settle_max_ms` | 0.3 g, 5 s, 90 s | When the drips count as settled for the final yield |
 | `weight_min_rise_g`, `weight_rise_max_g`, `weight_drop_max_g` | 3, 3, 0.5 g | Scale filtering for a missing cup, bumps and lifted cups |
-| `pressure_smoothing_s`, `pressure_min_power`, `pressure_min_weight_g` | 2 s, 30 %, 1 g | When the pressure estimate is shown and how much it's smoothed |
+| `pressure_smoothing_s`, `pressure_min_power`, `pressure_min_weight_g`, `pressure_min_flow` | 2 s, 30 %, 1 g, 0 (0.5 g/s in `scale-shots.yaml`) | When the pressure estimate is shown and how much it's smoothed |
+| `shot_end_pause_s` | 15 s | `scale-shots.yaml`: less than 1 g in this long ends the shot |
+| `shot_min_g`, `shot_min_s`, `shot_max_flow` | 8 g, 8 s, 3 g/s | `scale-shots.yaml`: smaller, shorter or faster than this isn't kept |
 | `control_interval`, `sensor_interval_ms` | 20ms, 500 | How often the pump power is recalculated and sensors report |
 
 ## Further reading

@@ -11,9 +11,15 @@ A feature has no defaults for machine values, so leaving one out fails `esphome 
 Substitutions in the device file override all of them.
 
 A feature can't refer to an entity that may not be in the build. `flow.yaml` therefore owns the values
-others add to it (`cup_g`, `cup_flow`, `est_bar`, NAN without a scale) and calls empty hook scripts that
+others add to it (`cup_g`, `cup_flow`, NAN without a scale) and calls empty hook scripts that
 `shot-weight.yaml` and `history.yaml` extend. `shot_ending` cleans up the measurements and `shot_ended` logs
-them, so the order of the packages doesn't matter. `shared_state.h` does the same job for the display.
+them, so the order of the packages doesn't matter. `shared_state.h` does the same job for the display and the
+history.
+
+No code asks which machine it runs on. Machines differ only in their machine file (values), their device file
+(pins and features) and what the hardware can sense. A shot's entities, hooks and pressure estimate are in
+`features/shared/`, included by both ways of finding a shot: `flow.yaml` (the dimmer sees the pump) and
+`scale-shots.yaml` (the scale sees the coffee). `history.yaml` and the web page only see the result.
 
 ## Pump output (`psm_pump`)
 A Bresenham accumulator decides once per mains cycle whether to pass it, and the gate is held for
@@ -80,11 +86,11 @@ firmware never stops a shot. The README explains why.
 
 ## Estimated pressure
 With PSM every passed cycle is a full stroke, so at raw power *d* the pump delivers about *d* times
-its full-power flow at the current pressure. The control loop averages the scale flow and *d* over
+its full-power flow at the current pressure. `features/shared/pressure.yaml` averages the scale flow and *d* over
 `pressure_smoothing_s`, divides one by the other, and reads the pressure off the machine file's
 `pump_curve` (`pump_curve.h`, plain C++ with a host test). It only runs while the ESP32 is in
-control, above `pressure_min_power` and once `pressure_min_weight_g` is in the cup; otherwise the
-sensor is unknown. The pump model and curve are machine values because they depend on the pump
+control, or during a shot found by the scale (at full power, above `pressure_min_flow`). It also needs
+`pressure_min_power` and `pressure_min_weight_g` in the cup; otherwise the sensor is unknown. The pump model and curve are machine values because they depend on the pump
 fitted, and an empty curve turns the estimate off. It's an estimate, not a measurement, because the
 scale sees the cup rather than the pump and the curve is flat near the top. Nothing in the firmware acts
 on it.
@@ -110,12 +116,16 @@ first. POST `/shots/clear` empties the history. Each record keeps the grams adde
 and at the last pump stroke, and how each triggered step ended (`Soak +2.0g 6.1s, Peak max 8s`,
 `Hold skipped 5.4g`), which the shot graph shows under its time axis.
 
-Each slot also has a trace in its own flash entry (`shot_trace_<slot>`, about 700 bytes). It holds
-pump power, scale flow and estimated pressure every 0.5 s for up to 100 s, plus up to 10 phase changes.
+Each slot also has a trace in its own flash entry (`shot_trace_<slot>`, about 800 bytes, or 1.2 KB with temperature). It holds
+pump power, scale flow, estimated pressure and, with `temperature.yaml`, temperature every 0.5 s for up to 100 s, plus up to 10 phase changes.
 It's recorded in RAM from the button press and saved with the shot. `/shot_trace.json?n=<shot>`
 serves one trace when its history row is clicked, and `n=live` serves the shot running now (for a
 page opened mid-shot). The web server runs in its own task, so the
 request asks the main loop to read flash and waits for it.
+
+Without a dimmer, `scale_shot.h` finds shots in the scale's readings: 0.5 g within 5 s, away from any jump, starts
+one. It ends when readings stop fitting a filling cup for 2 s, or after 15 s with less than 1 g. The shot time
+ends at the last gram that took under 3 s.
 
 ## Heater control (`boiler_heater`)
 `heater.h` is plain C++ and is tested against simulated boilers. It gets every sensor reading and is
@@ -131,6 +141,9 @@ faster, so Brew also goes by the measured rise.
 Heat can be added but not taken away, so a false low reading warms the boiler. The probe is therefore read
 four times a second and passed on as the median of 9, the PID's slope is taken over 6 s, and the stuck-SSR
 check needs six readings to agree.
+
+Shot heating adds up the heat that a shot's cold water takes, from the grams in the cup plus what the puck holds,
+and asks for power until it is replaced. The larger of that and the PID's power is used. It stops with the shot.
 
 Limits and response come from the machine file as `BoilerConfig`, and `__init__.py` rejects limits that
 don't rise in order. Autotune is a step test: full power from cool, the steepest rise and the delay read
@@ -148,11 +161,13 @@ so a rename shows at once. *Manual power* is shown only while Manual is selected
 entities (name, recipe, status, recommendation) form their own Profile section after Shot history.
 The page's colours use CSS `light-dark()`, so they follow ESPHome's light/dark toggle.
 It also turns ESPHome's two-column layout (entities beside a half-width log) into one centred
-column with the debug log last, adds the machine name from `/profiles.json` to the page title, and shows the selected profile
-and its recommendation under it in place of ESPHome's "started ... ago" line (that time is the *Uptime* entity instead).
+column with the debug log last, adds the machine name to the page title, and shows the selected profile
+and its recommendation (or the heater status) under it in place of ESPHome's "started ... ago" line (that time is the *Uptime* entity instead).
+The page asks the device what it has, never which machine it is: a chart line, table column or section without data
+is left out, and temperature gets its own panel under the other lines.
 Requests go one at a time with retries, because the ESP32's web server has few sockets. The live
 chart listens to the page's own event stream (`window.source`) for *Pump power*, *Scale flow*,
-*Estimated pressure*, *Shot running* and *Shot phase*. Its only request is
+*Estimated pressure*, *Boiler temperature*, *Shot running* and *Shot phase*. Its only request is
 `/shot_trace.json?n=live` (the trace recorded so far) when the page is opened mid-shot. Home Assistant
 gets the same entities.
 
@@ -169,7 +184,7 @@ once a minute.
 | Diagnostic | Line pulses per second, Machine pre-infusion time, Profile status, Zero-cross logging, Uptime |
 | Scale | Scale, Scale weight, Scale flow, Scale battery, Tare scale, Use scale |
 | Boiler | Brew, Steam, Off, Boiler temperature, Boiler ready, Heater status, Brew temperature, Steam temperature, Heater power |
-| Boiler settings | External reading, Brew offset, Steam offset, Fast heat below, PID Kp, PID Ki, PID Kd, Autotune, Screen off after |
+| Boiler settings | External reading, Brew offset, Steam offset, Fast heat below, Shot heating, PID Kp, PID Ki, PID Kd, Autotune, Screen off after |
 | Boiler diagnostic | Sensor without offset, Electronics temperature |
 
 ## Gotchas

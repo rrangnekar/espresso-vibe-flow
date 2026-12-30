@@ -3,7 +3,6 @@
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 #include "esphome/components/output/float_output.h"
-#include "pump_curve.h"
 
 namespace esphome {
 namespace psm_pump {
@@ -98,7 +97,6 @@ class PSMOutput : public output::FloatOutput, public Component {
   /// Passthrough ON: gate held on, so whatever the machine's board sends reaches the pump unchanged.
   /// Passthrough OFF: pulse-skip modulation at the commanded level.
   void set_passthrough(bool on);
-  bool is_passthrough() const { return this->store_.passthrough; }
 
   /// True while the machine is calling the pump.
   ///  Passthrough: any valid pulse counts (idle leakage gives none).

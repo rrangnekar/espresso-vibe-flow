@@ -8,7 +8,7 @@
 // The defaults roughly match a real Bambino shot (about 5 g in the cup at the handover and
 // 2 g/s at full power). The model is rough. It's for checking how a recipe behaves (triggers, timing, stages, the pressure
 // estimate), not for predicting a real shot. Run with --help for the options.
-#include "../components/psm_pump/pump_curve.h"
+#include "../pump_curve.h"
 #include "../components/shot_profiles/profile_runner.h"
 
 #include <cmath>
@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-using esphome::psm_pump::PressureEstimator;
+using evf::PressureEstimator;
 using esphome::shot_profiles::ProfileParser;
 using esphome::shot_profiles::ProfileRunner;
 using esphome::shot_profiles::Step;

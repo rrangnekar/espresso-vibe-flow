@@ -19,7 +19,7 @@ esphome:
 
 web_server:
   sorting_groups:
-    - { id: grp_boiler, name: "Boiler", sorting_weight: -12 }
+    - { id: grp_boiler, name: "Boiler", sorting_weight: -9.5 }  # after Shot (-10) and its history: shots come first
 
 globals:
   - id: temp_offset        # taken off the reading before it is shown
@@ -48,6 +48,7 @@ sensor:
     reference_temperature:
       id: electronics
       name: "Electronics temperature"
+      icon: mdi:chip
       web_server: { sorting_group_id: grp_diag, sorting_weight: 21 }
       entity_category: diagnostic
       filters:
@@ -57,6 +58,7 @@ sensor:
     source_id: probe
     id: sensor_temperature
     name: "Sensor without offset"
+    icon: mdi:thermometer-lines
     web_server: { sorting_group_id: grp_diag, sorting_weight: 20 }
     accuracy_decimals: 1
     entity_category: diagnostic
@@ -71,6 +73,8 @@ sensor:
     source_id: sensor_temperature
     id: boiler_temperature
     name: "Boiler temperature"
+    icon: mdi:thermometer
+    entity_category: ""
     web_server: { sorting_group_id: grp_boiler, sorting_weight: 4 }
     filters:
       - lambda: "return x - id(temp_offset);"
@@ -78,6 +82,11 @@ sensor:
       - lambda: |-
           evf::state.has_temperature = true;
           evf::state.temperature = x;
+
+script:
+  - id: !extend reset_settings
+    then:
+      - number.set: { id: brew_offset, value: "${default_brew_offset}" }
 
 number:
   # Offset = how much hotter the sensor on the boiler is than the water. Shown = sensor - offset.

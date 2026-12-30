@@ -64,6 +64,7 @@ It turns itself off:
 | *Brew offset*, *Steam offset* | How much hotter the sensor is than the water. Displayed = sensor - offset |
 | *External reading* | Type what a thermometer in the water shows and the offset is worked out |
 | *Fast heat below* | How far under the target Brew goes back to full power |
+| *Shot heating* | How much of the heat taken by a shot's cold water to replace as it flows. 0 is off, 100 % is all of it. Goes by the coffee on the scale, so it needs `scale-shots.yaml` (or `flow.yaml` with `shot-weight.yaml`). Without the scale, PID works alone |
 | *PID Kp*, *Ki*, *Kd* | Brew control. Output runs 0 to 1000 |
 | *Autotune* | From a boiler below 50 °C: heats at full power for up to 2 minutes, then saves new PID values |
 | *Screen off after* | Turns the OLED off after this long with nothing going on. 0 is never. A fault keeps it on |
@@ -78,6 +79,9 @@ except water, so after a long flush it can go a few degrees over and take minute
 
 A dark screen doesn't mean the boiler is cool or the machine is unplugged.
 
+*Reset settings* puts the whole Configuration section back to the machine file's values, including offsets and
+PID values from Autotune. Brew and Steam temperature are kept.
+
 ## Setting up a machine
 Put these in the machine file. Temperatures are at the sensor.
 
@@ -88,6 +92,7 @@ Put these in the machine file. Temperatures are at the sensor.
 | `boiler_heat_rate` | From a graph of a cold start in Brew, boiler full: the steepest rise in °C per second |
 | `boiler_heat_lag` | From the same graph: about how long the temperature keeps rising after the heater stops |
 | `boiler_heat_loss` | Cooling per second divided by the difference to room temperature. 0.0007 suits a small bare boiler |
+| `boiler_watts` | Heater power from the label, for *Shot heating* |
 | `steam_ready_below` | How far under the steam target the steam is already usable |
 | `default_...` | First-boot temperatures, offsets and PID values |
 

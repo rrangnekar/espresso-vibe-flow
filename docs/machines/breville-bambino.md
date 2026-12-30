@@ -12,7 +12,9 @@ Values are in the [machine file](../../firmware/machines/breville-bambino.yaml),
 
 | Feature | State |
 |---|---|
-| Pump dimmer, profiles, scale, history | In use on this machine |
+| Pump dimmer, profiles | In use on this machine |
+| Bluetooth scale | In use. Automatic tare, weight and flow triggers |
+| Shot history | Pump power, and with the scale connected, flow and [estimated pressure](../using.md#estimated-pressure) |
 | Temperature, heater control, switch, OLED | Not used. The machine controls its own temperature |
 
 <img src="breville-bambino-installed.jpg" width="420" alt="EspressoVibeFlow installed beside a Breville Bambino: the ESP32 and dimmer in their printed enclosure, a Bluetooth scale on the drip tray">

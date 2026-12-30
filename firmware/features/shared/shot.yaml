@@ -1,0 +1,43 @@
+# Included by flow.yaml and scale-shots.yaml: what every machine has for a shot, however it is found.
+# Each of the two extends these with how it finds and times the shot.
+
+web_server:
+  sorting_groups:
+    - { id: grp_shot, name: "Shot", sorting_weight: -10 }
+
+# Hooks. Other features add to these with `!extend`; empty here, so the shot works without them.
+# They run at once, in the control loop: no delays in them.
+script:
+  - id: shot_started
+    then: []
+  - id: shot_ending        # a shot (not steam or hot water) is over; clean up the measurements
+    parameters: { flush: bool }
+    then: []
+  - id: shot_ended         # then log it, from evf::state.last_shot. flush: don't
+    parameters: { flush: bool }
+    then: []
+  - id: cup_settled        # the last shot's drips have settled
+    parameters: { grams: float }
+    then: []
+  - id: phase_changed
+    parameters: { name: string }
+    then: []
+
+binary_sensor:
+  # On during a shot. Handy as a Home Assistant automation trigger.
+  - platform: template
+    id: shot_running
+    name: "Shot running"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 2 }
+    icon: mdi:coffee-maker
+
+sensor:
+  # Seconds since the shot started. Stops at its end, then holds.
+  - platform: template
+    id: shot_time
+    name: "Shot time"
+    web_server: { sorting_group_id: grp_shot, sorting_weight: 4 }
+    icon: mdi:timer-outline
+    unit_of_measurement: s
+    accuracy_decimals: 1
+    update_interval: ${sensor_interval_ms}ms
